@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Why Is the Sky Blue? Explained with Toy Bricks!</title>
+<meta name="claude:search" content="A 60-second vertical explainer animation for kids about why the sky is blue, drawn in a stop-motion toy-brick style. A minifigure-style kid, a brick sun, rainbow bricks and bouncing blue bricks act out how light scatters. Play it with spoken narration, captions and a seek bar.">
+<style>
+  html,body{margin:0;height:100%;background:#15171c;color:#fff;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  .wrap{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:10px;box-sizing:border-box}
+  .stage{position:relative;height:min(calc(100vh - 80px),calc((100vw - 20px) * 16 / 9));aspect-ratio:9/16;border-radius:14px;overflow:hidden;box-shadow:0 10px 40px #0008}
+  canvas{width:100%;height:100%;display:block}
+  .overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#0009;text-align:center;padding:20px}
+  .overlay h1{font-size:clamp(20px,4.5vh,34px);margin:0;line-height:1.15}
+  .btn{font:inherit;font-weight:700;border:0;border-radius:10px;padding:10px 16px;cursor:pointer;background:#ffd400;color:#222;box-shadow:0 4px 0 #b89900}
+  .btn:active{transform:translateY(2px);box-shadow:0 2px 0 #b89900}
+  .btn.alt{background:#e8ebf0;box-shadow:0 4px 0 #9aa1ad}
+  .bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center}
+  .bar label{font-size:14px;display:flex;gap:6px;align-items:center}
+  input[type=range]{width:min(60vw,320px)}
+  .time{font-variant-numeric:tabular-nums;font-size:14px;min-width:84px;text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="stage">
+    <canvas id="c" width="1080" height="1920"></canvas>
+    <div class="overlay" id="start">
+      <h1>Why Is the Sky Blue?<br>🌈 Explained with Toy Bricks!</h1>
+      <button class="btn" id="go">▶ Play (60 s)</button>
+      <label style="font-size:14px"><input type="checkbox" id="voice" checked> Read the narration aloud</label>
+    </div>
+  </div>
+  <div class="bar">
+    <button class="btn alt" id="pp">⏸</button>
+    <input type="range" id="seek" min="0" max="60" step="0.1" value="0">
+    <span class="time" id="tm">0.0 / 60 s</span>
+    <button class="btn alt" id="rec" title="Plays the whole video and downloads it as a WebM file (pictures only, no voice)">⏺ Save video</button>
+  </div>
+</div>
+<script>
+// ===== Setup ===============================================================
+const cv = document.getElementById('c'), mainCtx = cv.getContext('2d');
+let ctx = mainCtx;  // helpers draw on whatever ctx points to
+const W = 540, H = 960;            // drawing units (canvas is 2x for crisp 1080x1920)
+ctx.scale(2, 2);
+const DUR = 60, FPS_STOP = 12;      // stop-motion: picture changes 12 times a second
+
+const SCENES = [
+  {t:0,  end:5,  cap:"Why is the sky BLUE?",        say:"Why is the sky blue… and not green or pink?"},
+  {t:5,  end:15, cap:"Sunlight = ALL colours!",      say:"Sunlight looks white, but it's secretly made of ALL the colours of the rainbow!"},
+  {t:15, end:28, cap:"Tiny bits of air!",            say:"When sunlight reaches Earth, it crashes into tiny, tiny bits of air, way too small to see."},
+  {t:28, end:42, cap:"Blue bounces!",                say:"Red light rolls straight through. But blue light bounces everywhere, like a ball in a pinball machine!"},
+  {t:42, end:52, cap:"That's why it's blue!",        say:"So everywhere you look up, blue light is coming at you. That's why the sky is blue!"},
+  {t:52, end:60, cap:"Sunset: red & orange win!",    say:"And at sunset? Blue gets bounced away, so red and orange win! Follow for more 'why' questions!"},
+];
+const RAINBOW = ['#e3000b','#ff7a00','#ffd400','#00a13a','#0a6cff','#8a3ffc'];
+
+// Seeded random so every play looks the same (and seeking works)
+function rng(seed){ return () => (seed = (seed * 16807) % 2147483647) / 2147483647; }
+
+// ===== Colour helpers =======================================================
+function shade(hex, amt){
+  const n = parseInt(hex.slice(1), 16);
+  let r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  const f = v => Math.max(0, Math.min(255, Math.round(amt > 0 ? v + (255 - v) * amt : v * (1 + amt))));
+  return `rgb(${f(r)},${f(g)},${f(b)})`;
+}
+const ease = x => x < 0 ? 0 : x > 1 ? 1 : x * x * (3 - 2 * x);
+const clamp01 = x => Math.max(0, Math.min(1, x));
+const lerp = (a, b, k) => a + (b - a) * k;
+function mixHex(a, b, k){
+  const pa = parseInt(a.slice(1),16), pb = parseInt(b.slice(1),16);
+  const c = s => [(s>>16)&255,(s>>8)&255,s&255];
+  const A = c(pa), B = c(pb);
+  return '#' + A.map((v,i)=>Math.round(lerp(v,B[i],k)).toString(16).padStart(2,'0')).join('');
+}
+
+// ===== Brick primitives =====================================================
+function rr(x, y, w, h, r){ ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
+
+// Side-view brick with studs on top
+function brick(x, y, w, h, col, studs = true, alpha = 1){
+  ctx.save(); ctx.globalAlpha *= alpha;
+  const su = 12;                                   // stud spacing
+  if (studs){
+    const n = Math.max(1, Math.round(w / su));
+    const sw = Math.min(7, w / n * 0.6);
+    for (let i = 0; i < n; i++){
+      const sx = x + (i + 0.5) * w / n - sw / 2;
+      ctx.fillStyle = shade(col, -0.15); rr(sx, y - 3, sw, 4, 1.5); ctx.fill();
+      ctx.fillStyle = shade(col, 0.35); ctx.fillRect(sx + 1, y - 2.5, 1.5, 2.5);
+    }
+  }
+  const g = ctx.createLinearGradient(0, y, 0, y + h);
+  g.addColorStop(0, shade(col, 0.25)); g.addColorStop(0.5, col); g.addColorStop(1, shade(col, -0.25));
+  ctx.fillStyle = g; rr(x, y, w, h, 2); ctx.fill();
+  ctx.strokeStyle = shade(col, -0.4); ctx.lineWidth = 0.8; ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,.45)'; ctx.fillRect(x + 2, y + 1.5, w - 4, 1.2);   // shine
+  ctx.restore();
+}
+
+// Top-view square tile with a round stud
+function stud(x, y, s, col, alpha = 1){
+  ctx.save(); ctx.globalAlpha *= alpha;
+  ctx.fillStyle = col; ctx.fillRect(x, y, s, s);
+  ctx.strokeStyle = shade(col, -0.3); ctx.lineWidth = 0.6; ctx.strokeRect(x + .3, y + .3, s - .6, s - .6);
+  ctx.beginPath(); ctx.arc(x + s/2 + .8, y + s/2 + .8, s * 0.3, 0, 7); ctx.fillStyle = shade(col, -0.3); ctx.fill();
+  ctx.beginPath(); ctx.arc(x + s/2, y + s/2, s * 0.3, 0, 7); ctx.fillStyle = shade(col, 0.15); ctx.fill();
+  ctx.beginPath(); ctx.arc(x + s/2 - s*.1, y + s/2 - s*.1, s * 0.12, 0, 7); ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.fill();
+  ctx.restore();
+}
+
+// Transparent round "air" brick
+function airBrick(x, y, r){
+  ctx.save();
+  ctx.beginPath(); ctx.arc(x, y, r, 0, 7);
+  ctx.fillStyle = 'rgba(230,245,255,.28)'; ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 1.2; ctx.stroke();
+  ctx.beginPath(); ctx.arc(x, y, r * .5, 0, 7); ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.stroke();
+  ctx.beginPath(); ctx.arc(x - r*.35, y - r*.35, r * .18, 0, 7); ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.fill();
+  ctx.restore();
+}
+
+// Background brick wall (cached per colour)
+const wallCache = {};
+function wall(col){
+  if (!wallCache[col]){
+    const oc = document.createElement('canvas'); oc.width = W * 2; oc.height = H * 2;
+    const c2 = oc.getContext('2d'); c2.scale(2, 2);
+    const bw = 36, bh = 20;
+    for (let r = 0; r * bh < H + bh; r++){
+      for (let x = -(r % 2) * bw / 2; x < W; x += bw){
+        drawOn(c2, () => brick(x + 0.5, r * bh + 0.5, bw - 1, bh - 1, col, false));
+      }
+    }
+    wallCache[col] = oc;
+  }
+  ctx.drawImage(wallCache[col], 0, 0, W, H);
+}
+function drawOn(c2, fn){ const old = ctx; ctx = c2; fn(); ctx = old; }
+
+// ===== Brick text (text sampled into a stud grid) ===========================
+const textCache = {};
+function brickText(txt, cx, cy, cell, colors, progress = 1, font = '900 120px system-ui, sans-serif'){
+  const key = txt + cell + font;
+  if (!textCache[key]){
+    const oc = document.createElement('canvas'), c2 = oc.getContext('2d');
+    c2.font = font; const tw = Math.ceil(c2.measureText(txt).width) + 20;
+    oc.width = tw; oc.height = 150; c2.font = font; c2.textBaseline = 'middle';
+    c2.fillStyle = '#000'; c2.fillText(txt, 10, 75);
+    const step = 10, pts = [], d = c2.getImageData(0, 0, oc.width, oc.height).data;
+    for (let y = 0; y < oc.height; y += step) for (let x = 0; x < oc.width; x += step)
+      if (d[(y * oc.width + x) * 4 + 3] > 128) pts.push([x / step, y / step]);
+    textCache[key] = { pts, cols: oc.width / step, rows: oc.height / step };
+  }
+  const { pts, cols, rows } = textCache[key];
+  const ox = cx - cols * cell / 2, oy = cy - rows * cell / 2;
+  pts.forEach(([gx, gy], i) => {
+    const k = clamp01(progress * 1.6 - gx / cols * 0.6);
+    if (k <= 0) return;
+    const drop = (1 - ease(k)) * -60;
+    stud(ox + gx * cell, oy + gy * cell + drop, cell, colors[gx % colors.length], ease(k));
+  });
+}
+
+// ===== Characters & props ===================================================
+// Minifigure-style kid. pose: {scratch, wave, happy, lookUp}
+function kid(x, y, s, t, pose = {}){
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+  const yel = '#ffd400', shirt = '#e3000b', pants = '#0a6cff';
+  // legs
+  brick(-22, 40, 21, 46, pants, false); brick(1, 40, 21, 46, pants, false);
+  brick(-24, 34, 48, 10, shade(pants, -0.1), false);
+  // torso (trapezoid)
+  const g = ctx.createLinearGradient(-30, 0, 30, 0);
+  g.addColorStop(0, shade(shirt, -0.15)); g.addColorStop(.5, shirt); g.addColorStop(1, shade(shirt, -0.25));
+  ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(-18, -12); ctx.lineTo(18, -12); ctx.lineTo(25, 35); ctx.lineTo(-25, 35); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = shade(shirt, -0.45); ctx.lineWidth = 1; ctx.stroke();
+  // star print
+  ctx.fillStyle = yel; ctx.font = '900 16px system-ui'; ctx.textAlign = 'center'; ctx.fillText('★', 0, 18);
+  // arms
+  const arm = (side, ang) => {
+    ctx.save(); ctx.translate(side * 19, -8); ctx.rotate(ang);
+    ctx.fillStyle = shirt; rr(-6, 0, 12, 32, 6); ctx.fill(); ctx.strokeStyle = shade(shirt, -0.45); ctx.stroke();
+    ctx.fillStyle = yel; ctx.beginPath(); ctx.arc(0, 38, 7, 0, 7); ctx.fill();
+    ctx.fillStyle = shade(yel, -0.3); ctx.beginPath(); ctx.arc(0, 40, 3, 0, 7); ctx.fill();
+    ctx.restore();
+  };
+  let left = 0.25, right = -0.25;
+  if (pose.scratch) right = -2.7 + Math.sin(t * 18) * 0.18;
+  if (pose.wave) right = -2.6 + Math.sin(t * 9) * 0.45;
+  if (pose.happy && !pose.wave) { left = 2.4 + Math.sin(t*8)*.15; right = -2.4 - Math.sin(t*8)*.15; }
+  arm(-1, left); arm(1, right);
+  // neck + head
+  ctx.fillStyle = shade(yel, -0.1); ctx.fillRect(-7, -18, 14, 8);
+  const tilt = pose.lookUp ? -0.12 : 0;
+  ctx.save(); ctx.translate(0, -36); ctx.rotate(tilt);
+  ctx.fillStyle = shade(yel, -0.1); rr(-8, -27, 16, 8, 2); ctx.fill();            // head stud
+  const hg = ctx.createLinearGradient(-22, 0, 22, 0);
+  hg.addColorStop(0, shade(yel, -0.1)); hg.addColorStop(.4, shade(yel, .3)); hg.addColorStop(1, shade(yel, -0.2));
+  ctx.fillStyle = hg; rr(-22, -21, 44, 40, 12); ctx.fill(); ctx.strokeStyle = shade(yel, -0.45); ctx.stroke();
+  // hair cap
+  ctx.fillStyle = '#6b3a1e'; ctx.beginPath(); ctx.ellipse(0, -16, 24, 10, 0, Math.PI, 0); ctx.fill();
+  // face
+  const ey = pose.lookUp ? -6 : -2;
+  ctx.fillStyle = '#1b1b1b';
+  if (pose.happy){
+    ctx.lineWidth = 2.5; ctx.strokeStyle = '#1b1b1b';
+    ctx.beginPath(); ctx.arc(-8, ey + 2, 4, Math.PI, 0); ctx.stroke();
+    ctx.beginPath(); ctx.arc(8, ey + 2, 4, Math.PI, 0); ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 4, 10, 0.1, Math.PI - 0.1); ctx.fillStyle = '#7a1010'; ctx.fill();
+    ctx.fillStyle = '#ff8fa0'; ctx.beginPath(); ctx.arc(-14, 6, 3.5, 0, 7); ctx.arc(14, 6, 3.5, 0, 7); ctx.fill();
+  } else {
+    ctx.beginPath(); ctx.ellipse(-8, ey, 3, 4, 0, 0, 7); ctx.ellipse(8, ey, 3, 4, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(-7, ey - 1.5, 1.1, 0, 7); ctx.arc(9, ey - 1.5, 1.1, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#1b1b1b'; ctx.lineWidth = 2;
+    ctx.beginPath();
+    if (pose.puzzled) { ctx.moveTo(-6, 10); ctx.quadraticCurveTo(0, 7, 7, 11); }
+    else ctx.arc(0, 5, 7, 0.3, Math.PI - 0.3);
+    ctx.stroke();
+  }
+  ctx.restore();
+  ctx.restore();
+}
+
+const QMARK = ['.###.','#...#','....#','...#.','..#..','.....','..#..'];
+function questionMark(cx, cy, cell, k){
+  QMARK.forEach((row, r) => [...row].forEach((ch, c) => {
+    if (ch !== '#') return;
+    const kk = clamp01(k * 2.2 - (r * 5 + c) / 35);
+    if (kk <= 0) return;
+    const pop = 1 + Math.sin(kk * Math.PI) * 0.25;
+    const s = cell * pop;
+    stud(cx + (c - 2.5) * cell + (cell - s) / 2, cy + (r - 3.5) * cell + (cell - s) / 2, s, '#ffd400');
+  }));
+}
+
+function sun(x, y, r, t, face = true){
+  ctx.save(); ctx.translate(x, y);
+  // brick rays
+  for (let i = 0; i < 12; i++){
+    ctx.save(); ctx.rotate(i * Math.PI / 6 + t * 0.4);
+    brick(r + 6 + Math.sin(t * 4 + i) * 3, -6, 26, 12, i % 2 ? '#ffb000' : '#ffd400', true);
+    ctx.restore();
+  }
+  // tiled disc
+  ctx.save(); ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.clip();
+  const c = 14;
+  for (let gy = -r; gy < r; gy += c) for (let gx = -r; gx < r; gx += c)
+    stud(gx, gy, c, (gx / c + gy / c) & 1 ? '#ffd400' : '#ffc400');
+  ctx.restore();
+  ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.strokeStyle = '#c98f00'; ctx.lineWidth = 2; ctx.stroke();
+  if (face){
+    ctx.fillStyle = '#5a3200';
+    ctx.beginPath(); ctx.ellipse(-r*.32, -r*.15, r*.08, r*.12, 0, 0, 7); ctx.ellipse(r*.32, -r*.15, r*.08, r*.12, 0, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#5a3200'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.arc(0, r*.05, r*.42, 0.25, Math.PI - 0.25); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,120,80,.5)'; ctx.beginPath(); ctx.arc(-r*.55, r*.18, r*.12, 0, 7); ctx.arc(r*.55, r*.18, r*.12, 0, 7); ctx.fill();
+  }
+  ctx.restore();
+}
+
+function ground(y, col = '#00a13a'){
+  for (let r = 0; y + r * 18 < H; r++)
+    for (let x = -(r % 2) * 18; x < W; x += 36) brick(x, y + r * 18, 35, 17, r ? shade(col, -0.15) : col, r === 0);
+}
+
+// Earth made of studs
+const earthMap = (() => {
+  const R = rng(7), m = []; const n = 22;
+  const blobs = Array.from({length: 6}, () => [R() * n, R() * n, 2 + R() * 4]);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++){
+    const land = blobs.some(([bx, by, br]) => (x - bx) ** 2 + (y - by) ** 2 < br * br);
+    m.push(land ? (R() < .2 ? '#7ac142' : '#00a13a') : (R() < .15 ? '#3a8dff' : '#0a6cff'));
+  }
+  return { m, n };
+})();
+function earth(cx, cy, R, rot){
+  const { m, n } = earthMap, c = (2 * R) / n;
+  ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.clip();
+  const shift = Math.floor(rot) % n;
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++)
+    stud(cx - R + x * c, cy - R + y * c, c, m[y * n + ((x + shift) % n)]);
+  const g = ctx.createRadialGradient(cx - R*.4, cy - R*.4, R*.1, cx, cy, R);
+  g.addColorStop(0, 'rgba(255,255,255,.15)'); g.addColorStop(1, 'rgba(0,0,40,.45)');
+  ctx.fillStyle = g; ctx.fillRect(cx - R, cy - R, 2 * R, 2 * R);
+  ctx.restore();
+}
+
+function mountains(baseY, col){
+  const peaks = [[60, 180], [190, 250], [330, 200], [470, 240]];
+  peaks.forEach(([px, ph], i) => {
+    const c = i % 2 ? shade(col, -0.15) : col;
+    for (let row = 0; row * 18 < ph; row++){
+      const half = (ph - row * 18) * 0.75;
+      const y = baseY - (row + 1) * 18;
+      for (let x = px - half; x < px + half - 10; x += 30) brick(x, y, Math.min(29, px + half - x), 17, c, true);
+    }
+    // snowy cap
+    brick(px - 14, baseY - ph - 4, 28, 14, '#ffffff', true);
+  });
+}
+
+function stars(t){
+  const R = rng(3);
+  for (let i = 0; i < 70; i++){
+    const x = R() * W, y = R() * H, tw = .5 + .5 * Math.sin(t * 3 + i);
+    ctx.fillStyle = `rgba(255,255,255,${.3 + .6 * tw})`; ctx.fillRect(x, y, 2, 2);
+  }
+}
+
+// ===== Pre-computed motion ==================================================
+// Air bricks for scenes 3-4
+const AIR = (() => { const R = rng(42); return Array.from({length: 26}, () => ({x: 40 + R() * 460, y: 210 + R() * 520, r: 9 + R() * 6, p: R() * 6})); })();
+const airPos = (a, t) => [a.x + Math.sin(t * 1.7 + a.p) * 6, a.y + Math.cos(t * 2.1 + a.p) * 6];
+
+// Blue bricks hop from air brick to air brick (pinball)
+const BLUE_PATHS = (() => {
+  const R = rng(99), paths = [];
+  for (let i = 0; i < 34; i++){
+    const pts = [[-30, 230 + R() * 480]];
+    let cur = AIR.reduce((b, a) => Math.hypot(a.x - pts[0][0], a.y - pts[0][1]) < Math.hypot(b.x - pts[0][0], b.y - pts[0][1]) ? a : b);
+    for (let k = 0; k < 14; k++){
+      pts.push([cur.x, cur.y]);
+      const opts = AIR.filter(a => a !== cur).sort(() => R() - .5).slice(0, 4);
+      cur = opts[Math.floor(R() * opts.length)];
+    }
+    const segs = []; let total = 0;
+    for (let k = 1; k < pts.length; k++){ const d = Math.hypot(pts[k][0] - pts[k-1][0], pts[k][1] - pts[k-1][1]); segs.push(d); total += d; }
+    paths.push({pts, segs, total, delay: i * 0.22, speed: 210 + R() * 60});
+  }
+  return paths;
+})();
+function along(p, dist){
+  for (let k = 0; k < p.segs.length; k++){
+    if (dist <= p.segs[k]){ const f = dist / p.segs[k]; return [lerp(p.pts[k][0], p.pts[k+1][0], f), lerp(p.pts[k][1], p.pts[k+1][1], f), k]; }
+    dist -= p.segs[k];
+  }
+  const l = p.pts[p.pts.length - 1]; return [l[0], l[1], p.segs.length];
+}
+const RAIN = (() => { const R = rng(5); return Array.from({length: 46}, (_, i) => ({x: R() * W, y: -20 + R() * 300, d: i * 0.16, s: .8 + R() * .5})); })();
+
+// ===== Scene renderers (lt = seconds into scene) ============================
+function scene1(lt, t){
+  wall('#3a8dff');
+  sun(440, 210, 42, t);
+  ground(820);
+  // a couple of brick clouds
+  [[70, 200], [320, 300]].forEach(([cx, cy], i) => {
+    const dx = Math.sin(t * .5 + i) * 10;
+    brick(cx + dx, cy, 70, 22, '#ffffff'); brick(cx + dx + 20, cy - 20, 50, 20, '#ffffff');
+  });
+  kid(270, 700, 1.9, t, { lookUp: true, puzzled: true, scratch: lt > 1.2 });
+  if (lt > 1.8) questionMark(390, 470, 22, (lt - 1.8) / 1.4);
+}
+
+function scene2(lt, t){
+  ctx.fillStyle = '#10163a'; ctx.fillRect(0, 0, W, H); stars(t);
+  const sx = 120, sy = 220;
+  sun(sx, sy, 70 * (0.6 + 0.4 * ease(lt / 1.2)), t);
+  // white beam travels to the split point
+  const split = [300, 470];
+  const beamK = clamp01((lt - 1) / 2.2);
+  const n = 9;
+  for (let i = 0; i < n; i++){
+    const f = i / n; if (f > beamK) break;
+    const x = lerp(sx + 60, split[0], f), y = lerp(sy + 60, split[1], f);
+    ctx.save(); ctx.translate(x, y); ctx.rotate(Math.atan2(split[1] - sy, split[0] - sx));
+    brick(-14, -8, 28, 16, '#ffffff'); ctx.restore();
+  }
+  // sparkle at split
+  if (lt > 3.2){
+    const pk = clamp01((lt - 3.2) / .5);
+    ctx.save(); ctx.globalAlpha = 1 - pk * .6; ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(split[0], split[1], 10 + pk * 18, 0, 7); ctx.fill(); ctx.restore();
+  }
+  // rainbow fan of bricks
+  if (lt > 3.4){
+    const k = lt - 3.4;
+    RAINBOW.forEach((col, ci) => {
+      const ang = -0.05 + ci * 0.2 + 0.45;
+      for (let j = 0; j < 12; j++){
+        const d = 20 + j * 34 - ((k * 60) % 34);
+        if (d > k * 260) continue;
+        const x = split[0] + Math.cos(ang) * d * 0.9, y = split[1] + Math.sin(ang) * d * 0.9;
+        if (x > W + 30 || y > H + 30) continue;
+        ctx.save(); ctx.translate(x, y); ctx.rotate(ang); brick(-13, -8, 26, 16, col); ctx.restore();
+      }
+    });
+    // labels pop in
+    const names = ['red','orange','yellow','green','blue','violet'];
+    names.forEach((nm, i) => {
+      const a = clamp01((lt - 5 - i * .4) / .4); if (!a) return;
+      ctx.save(); ctx.globalAlpha = a; ctx.font = '800 20px system-ui'; ctx.textAlign = 'left';
+      ctx.fillStyle = RAINBOW[i]; ctx.strokeStyle = '#000'; ctx.lineWidth = 4;
+      const y = 600 + i * 34;
+      ctx.strokeText(nm, 40, y); ctx.fillText(nm, 40, y); stud(14, y - 16, 18, RAINBOW[i]); ctx.restore();
+    });
+  }
+}
+
+function scene3(lt, t){
+  ctx.fillStyle = '#0b1030'; ctx.fillRect(0, 0, W, H); stars(t);
+  const zoom = ease(clamp01((lt - 6) / 5));                  // camera moves into the sky
+  const R = lerp(170, 900, zoom), cx = W / 2, cy = lerp(780, 1550, zoom);
+  // atmosphere glow
+  const g = ctx.createRadialGradient(cx, cy, R * .9, cx, cy, R * 1.35);
+  g.addColorStop(0, 'rgba(120,190,255,.55)'); g.addColorStop(1, 'rgba(120,190,255,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, R * 1.35, 0, 7); ctx.fill();
+  earth(cx, cy, R, t * 2);
+  // incoming rainbow stream from top-left
+  const sk = clamp01(lt / 4);
+  RAINBOW.forEach((col, i) => {
+    for (let j = 0; j < 10; j++){
+      const f = ((j / 10 + lt * .35) % 1);
+      if (f > sk) continue;
+      const x = lerp(-20, cx - 30, f) + i * 9, y = lerp(60, cy - R * 1.05, f) + i * 4;
+      ctx.save(); ctx.translate(x, y); ctx.rotate(Math.atan2(cy - R - 60, cx + 20));
+      brick(-10, -6, 20, 12, col, true, 1 - zoom * .7); ctx.restore();
+    }
+  });
+  // air bricks appear as we zoom into the sky
+  const ak = clamp01((lt - 4) / 3);
+  AIR.forEach((a, i) => {
+    const vis = clamp01(ak * 2 - i / AIR.length); if (!vis) return;
+    const [x, y] = airPos(a, t);
+    const sc = lerp(.35, 1, zoom);
+    const px = lerp(cx + (x - W/2) * .55, x, zoom), py = lerp(cy - R * 1.12 + (y - 470) * .12, y, zoom);
+    ctx.save(); ctx.globalAlpha = vis; airBrick(px, py, a.r * sc); ctx.restore();
+  });
+  // magnifier label
+  if (lt > 7.5){
+    ctx.save(); ctx.globalAlpha = clamp01((lt - 7.5) / .6);
+    ctx.font = '800 22px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 5;
+    ctx.strokeText('🔍 air, zoomed in a LOT', W/2, 770); ctx.fillText('🔍 air, zoomed in a LOT', W/2, 770);
+    ctx.restore();
+  }
+}
+
+function scene4(lt, t){
+  // sky starts dark and fills with blue as the blue bricks bounce around
+  const fill = ease(clamp01((lt - 4) / 8));
+  ctx.fillStyle = '#0b1030'; ctx.fillRect(0, 0, W, H);
+  ctx.save(); ctx.globalAlpha = fill; wall('#3a8dff'); ctx.restore();
+  // pinball-style frame
+  ctx.lineWidth = 0;
+  for (let y = 180; y < 760; y += 20){ brick(0, y, 14, 19, '#e3000b', false); brick(W - 14, y, 14, 19, '#e3000b', false); }
+  AIR.forEach(a => { const [x, y] = airPos(a, t); airBrick(x, y, a.r); });
+  // red bricks roll straight through
+  for (let i = 0; i < 6; i++){
+    const y = 260 + i * 85;
+    const x = ((lt * 150 + i * 190) % (W + 160)) - 80;
+    brick(x - 15, y - 8, 30, 16, '#e3000b');
+    ctx.fillStyle = 'rgba(227,0,11,.25)'; ctx.fillRect(x - 70, y - 2, 55, 4);   // speed trail
+  }
+  // blue bricks bounce from air brick to air brick
+  BLUE_PATHS.forEach(p => {
+    const tt = lt - p.delay; if (tt < 0) return;
+    const [x, y, seg] = along(p, tt * p.speed);
+    // flash when it hits an air brick
+    const segStart = p.segs.slice(0, seg).reduce((s, v) => s + v, 0);
+    const since = (tt * p.speed - segStart) / p.speed;
+    if (seg > 0 && since < .12){
+      ctx.fillStyle = 'rgba(255,255,255,.7)'; ctx.beginPath(); ctx.arc(x, y, 14, 0, 7); ctx.fill();
+    }
+    ctx.save(); ctx.translate(x, y); ctx.rotate(tt * 6 + p.delay); brick(-11, -7, 22, 14, '#0a6cff'); ctx.restore();
+  });
+  // "BOING!"
+  if (lt > 2 && lt < 10){
+    const b = Math.floor(lt * 2) % 3, pos = [[120, 300], [380, 420], [200, 610]][b];
+    ctx.save(); ctx.font = '900 30px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = '#ffd400'; ctx.strokeStyle = '#000'; ctx.lineWidth = 6;
+    ctx.translate(pos[0], pos[1]); ctx.rotate(-0.2); ctx.strokeText('BOING!', 0, 0); ctx.fillText('BOING!', 0, 0); ctx.restore();
+  }
+  ground(780, '#7a7f8a');
+  // legend
+  ctx.save(); ctx.font = '800 20px system-ui'; ctx.fillStyle = '#fff';
+  brick(40, 796, 30, 16, '#e3000b'); ctx.fillText('red: straight through ➜', 80, 811);
+  brick(40, 828, 30, 16, '#0a6cff'); ctx.fillText('blue: bounces everywhere!', 80, 843);
+  ctx.restore();
+}
+
+function scene5(lt, t){
+  wall('#3a8dff');
+  sun(450, 210, 36, t);
+  ground(820);
+  const eye = [270, 600];
+  const happy = lt > 3.5;
+  // glow behind kid when happy
+  if (happy){
+    const g = ctx.createRadialGradient(eye[0], eye[1], 10, eye[0], eye[1], 220);
+    g.addColorStop(0, 'rgba(255,255,200,.7)'); g.addColorStop(1, 'rgba(255,255,200,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 300, W, 600);
+  }
+  kid(270, 700, 1.9, t, { lookUp: true, happy });
+  // blue bricks gently rain into the kid's eyes from all directions
+  RAIN.forEach(r => {
+    const tt = (lt - r.d * .55); if (tt < 0) return;
+    const k = clamp01(tt / (2.4 * r.s)); if (k >= 1) return;
+    const e = ease(k);
+    const x = lerp(r.x, eye[0], e) + Math.sin(k * 9 + r.d) * 12 * (1 - k);
+    const y = lerp(r.y, eye[1] - 20, e);
+    brick(x - 10, y - 6, 20, 12, '#0a6cff', true, 1 - k * .6);
+  });
+  // sparkles
+  if (happy) for (let i = 0; i < 8; i++){
+    const a = i / 8 * 6.28 + t, rr2 = 120 + Math.sin(t * 5 + i) * 12;
+    ctx.save(); ctx.font = '24px system-ui'; ctx.textAlign = 'center';
+    ctx.fillText('✨', eye[0] + Math.cos(a) * rr2, eye[1] + Math.sin(a) * rr2 * .7); ctx.restore();
+  }
+}
+
+function scene6(lt, t){
+  const k = ease(clamp01(lt / 3));
+  // sky gradient blue → orange/pink
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, mixHex('#3a8dff', '#5b2a86', k));
+  g.addColorStop(.45, mixHex('#5aa5ff', '#ff5fa2', k));
+  g.addColorStop(.75, mixHex('#9cd0ff', '#ff8a00', k));
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  // subtle brick texture over the gradient
+  ctx.save(); ctx.globalAlpha = .18; wall('#ffffff'); ctx.restore();
+  // blue bricks bounced away off-screen
+  for (let i = 0; i < 16; i++){
+    const a = i / 16 * 6.28, d = 60 + lt * 260;
+    const x = W/2 + Math.cos(a) * d, y = 380 + Math.sin(a) * d * .7;
+    if (lt < 2.2) brick(x - 10, y - 6, 20, 12, '#0a6cff', true, 1 - lt / 2.2);
+  }
+  // setting sun behind mountains
+  sun(W/2, lerp(300, 640, ease(clamp01(lt / 5))), 70, t, true);
+  mountains(780, '#6b4f7a');
+  ground(780, '#3c7a2a');
+  kid(110, 700, 1.4, t, { wave: true, happy: true });
+  // Follow for more! in bricks
+  if (lt > 3) brickText('Follow for', W/2 + 30, 300, 7, ['#ffd400','#ffffff'], (lt - 3) / 1.6);
+  if (lt > 3.8) brickText('more!', W/2 + 30, 400, 10, ['#e3000b','#ff7a00','#ffd400'], (lt - 3.8) / 1.4);
+}
+
+const RENDER = [scene1, scene2, scene3, scene4, scene5, scene6];
+
+// ===== Text layers ==========================================================
+function caption(txt, lt){
+  const pop = ease(clamp01(lt / .35)), sc = .6 + .4 * pop + Math.sin(clamp01(lt / .35) * Math.PI) * .08;
+  ctx.save(); ctx.translate(W/2, 92); ctx.scale(sc, sc); ctx.globalAlpha = pop;
+  ctx.font = '900 38px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  let size = 38; while (ctx.measureText(txt).width > W - 60) { size -= 2; ctx.font = `900 ${size}px system-ui, sans-serif`; }
+  const w = ctx.measureText(txt).width + 36;
+  brick(-w/2, -30, w, 60, '#ffd400');
+  ctx.fillStyle = '#1b1b1b'; ctx.fillText(txt, 0, 2);
+  ctx.restore();
+}
+function subtitle(txt, lt, len){
+  const words = txt.split(' '), shown = Math.ceil(words.length * clamp01(lt / (len * .8)));
+  if (!shown) return;
+  ctx.save(); ctx.font = '700 21px system-ui, sans-serif'; ctx.textAlign = 'center';
+  const lines = []; let line = '';
+  words.slice(0, shown).forEach(w => { const test = line ? line + ' ' + w : w; if (ctx.measureText(test).width > W - 70) { lines.push(line); line = w; } else line = test; });
+  lines.push(line);
+  const lh = 28, top = H - 40 - lines.length * lh;
+  ctx.fillStyle = 'rgba(0,0,0,.55)'; rr(20, top - 8, W - 40, lines.length * lh + 18, 12); ctx.fill();
+  ctx.fillStyle = '#fff'; lines.forEach((l, i) => ctx.fillText(l, W/2, top + 18 + i * lh));
+  ctx.restore();
+}
+
+// ===== Main frame ===========================================================
+function frame(tReal){
+  const t = Math.floor(tReal * FPS_STOP) / FPS_STOP;          // stop-motion stepping
+  const idx = Math.max(0, SCENES.findIndex(s => t < s.end)), sc = SCENES[idx === -1 ? 5 : idx];
+  const lt = t - sc.t;
+  ctx.save();
+  const j = rng(Math.floor(t * FPS_STOP) + 11);                // tiny hand-animated wobble
+  ctx.translate((j() - .5) * 1.2, (j() - .5) * 1.2);
+  ctx.clearRect(-5, -5, W + 10, H + 10);
+  RENDER[SCENES.indexOf(sc)](lt, t);
+  ctx.restore();
+  // soft studio vignette
+  const v = ctx.createRadialGradient(W/2, H/2, H * .3, W/2, H/2, H * .75);
+  v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.35)');
+  ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
+  caption(sc.cap, lt);
+  subtitle(sc.say, lt, sc.end - sc.t);
+  // quick flash between scenes
+  const toEdge = Math.min(lt, sc.end - t);
+  if (toEdge < .15 && t > .2 && t < DUR - .2){ ctx.fillStyle = `rgba(255,255,255,${.8 * (1 - toEdge / .15)})`; ctx.fillRect(0, 0, W, H); }
+  return SCENES.indexOf(sc);
+}
+
+// ===== Playback, narration and recording ===================================
+let playing = false, tNow = 0, last = 0, lastScene = -1, recorder = null;
+const $ = id => document.getElementById(id);
+const voiceOn = () => $('voice').checked && 'speechSynthesis' in window;
+
+function speak(i){
+  if (!voiceOn()) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(SCENES[i].say.replace(/'why'/, 'why'));
+  u.rate = 1.05; u.pitch = 1.25; u.lang = 'en-US';
+  speechSynthesis.speak(u);
+}
+function loop(ts){
+  if (playing){
+    tNow += Math.min(.1, (ts - last) / 1000);
+    if (tNow >= DUR){ tNow = DUR - .001; playing = false; $('pp').textContent = '↺'; if (recorder) recorder.stop(); }
+  }
+  last = ts;
+  const s = frame(tNow);
+  if (playing && s !== lastScene){ speak(s); lastScene = s; }
+  $('seek').value = tNow; $('tm').textContent = `${tNow.toFixed(1)} / 60 s`;
+  requestAnimationFrame(loop);
+}
+function play(){ if (tNow >= DUR - .01) tNow = 0; lastScene = -1; playing = true; $('pp').textContent = '⏸'; $('start').style.display = 'none'; }
+function pause(){ playing = false; $('pp').textContent = '▶'; if ('speechSynthesis' in window) speechSynthesis.cancel(); }
+
+$('go').onclick = () => { tNow = 0; play(); };
+$('pp').onclick = () => playing ? pause() : play();
+$('seek').oninput = e => { tNow = +e.target.value; lastScene = -1; if ('speechSynthesis' in window) speechSynthesis.cancel(); };
+$('rec').onclick = () => {
+  if (!cv.captureStream || !window.MediaRecorder){ alert('Your browser cannot record video from the page.'); return; }
+  const chunks = [];
+  const type = ['video/mp4;codecs=avc1','video/webm;codecs=vp9','video/webm'].find(m => MediaRecorder.isTypeSupported(m)) || '';
+  recorder = new MediaRecorder(cv.captureStream(30), { mimeType: type, videoBitsPerSecond: 8e6 });
+  recorder.ondataavailable = e => chunks.push(e.data);
+  recorder.onstop = () => {
+    const blob = new Blob(chunks, { type: recorder.mimeType });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+    a.download = 'why-is-the-sky-blue.' + (recorder.mimeType.includes('mp4') ? 'mp4' : 'webm'); a.click();
+    recorder = null; $('rec').textContent = '⏺ Save video';
+  };
+  tNow = 0; recorder.start(); $('rec').textContent = '⏺ Recording…'; play();
+};
+if (window.top !== window.self) $('rec').style.display = 'none';
+requestAnimationFrame(ts => { last = ts; loop(ts); });
+</script>
+</body>
+</html>
