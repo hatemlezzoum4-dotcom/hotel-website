@@ -93,6 +93,16 @@ function useStarGeometry() {
   }, []);
 }
 
+/** Deterministic PRNG so the procedural texture is identical on every render. */
+function mulberry32(seed: number) {
+  return () => {
+    seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 /** Procedural polished-stone floor texture with a faint gold zellige grid. */
 function useFloorTexture(size: number) {
   return useMemo(() => {
@@ -102,14 +112,15 @@ function useFloorTexture(size: number) {
     const g = ctx.createLinearGradient(0, 0, size, size);
     g.addColorStop(0, "#10302a"); g.addColorStop(1, "#0b231e");
     ctx.fillStyle = g; ctx.fillRect(0, 0, size, size);
+    const rand = mulberry32(1987);
     // marble veining
     ctx.globalAlpha = 0.07; ctx.strokeStyle = "#e9e1cf";
     for (let i = 0; i < 18; i++) {
-      ctx.lineWidth = Math.random() * 1.6 + 0.3;
+      ctx.lineWidth = rand() * 1.6 + 0.3;
       ctx.beginPath();
-      let x = Math.random() * size, y = Math.random() * size;
+      let x = rand() * size, y = rand() * size;
       ctx.moveTo(x, y);
-      for (let k = 0; k < 6; k++) { x += (Math.random() - 0.5) * size * 0.35; y += (Math.random() - 0.3) * size * 0.25; ctx.lineTo(x, y); }
+      for (let k = 0; k < 6; k++) { x += (rand() - 0.5) * size * 0.35; y += (rand() - 0.3) * size * 0.25; ctx.lineTo(x, y); }
       ctx.stroke();
     }
     // gold grid + star points
@@ -272,6 +283,7 @@ function EmblemMonument({ reducedMotion }: { reducedMotion: boolean }) {
 
 /* ------------------------------------------------------------------ camera */
 
+/* eslint-disable react-hooks/immutability -- R3F render loop: the camera is an imperative three.js object mutated per frame by design */
 function CameraRig({ progress, reducedMotion, onReady }: Pick<HeroSceneProps, "progress" | "reducedMotion" | "onReady">) {
   const { camera, pointer, size } = useThree();
   const intro = useRef(reducedMotion ? 1 : 0);
@@ -298,6 +310,7 @@ function CameraRig({ progress, reducedMotion, onReady }: Pick<HeroSceneProps, "p
   });
   return null;
 }
+/* eslint-enable react-hooks/immutability */
 
 /* ------------------------------------------------------------------ canvas */
 

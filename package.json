@@ -4,9 +4,16 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
-    "lint": "eslint"
+    "build": "next build && bash scripts/prepare-standalone.sh",
+    "start": "node .next/standalone/server.js",
+    "lint": "eslint src",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run test:unit",
+    "test:unit": "node --test \"tests/unit/*.test.ts\"",
+    "test:db": "bash scripts/test-db.sh",
+    "test:e2e": "node tests/e2e/public.cjs",
+    "db:push": "supabase db push",
+    "photos:extract-legacy": "node scripts/extract-legacy-photos.mjs"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^5.3.2",
@@ -40,5 +47,8 @@
     "supabase": "^3.5.0",
     "tailwindcss": "4.3.3",
     "typescript": "^5"
+  },
+  "engines": {
+    "node": ">=20.9.0"
   }
 }

@@ -51,11 +51,11 @@ export function Hero({ locale, name, nameAr, title, subtitle, labels }: Props) {
 
   // Mount WebGL after first paint / idle, never blocking initial render.
   useEffect(() => {
-    const rm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    setReduced(rm);
-    setQuality(detectQuality());
-    if (!hasWebGL()) return;
-    const start = () => setMount3d(true);
+    const start = () => {
+      setReduced(window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+      setQuality(detectQuality());
+      if (hasWebGL()) setMount3d(true);
+    };
     const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
     if (w.requestIdleCallback) w.requestIdleCallback(start, { timeout: 1200 });
     else setTimeout(start, 300);

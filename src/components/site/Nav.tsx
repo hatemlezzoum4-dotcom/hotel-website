@@ -7,6 +7,10 @@ import { Logo } from "./Logo";
 import type { Dictionary, Locale } from "@/lib/i18n";
 import { locales } from "@/lib/i18n/config";
 
+function setLangCookie(l: Locale) {
+  document.cookie = `NEXT_LOCALE=${l};path=/;max-age=31536000;samesite=lax`;
+}
+
 type Props = { locale: Locale; t: Pick<Dictionary, "nav" | "languages" | "common"> };
 
 export function Nav({ locale, t }: Props) {
@@ -20,7 +24,9 @@ export function Nav({ locale, t }: Props) {
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
-  useEffect(() => setOpen(false), [pathname]);
+  // Close the mobile menu on navigation (render-phase reset, no effect needed).
+  const [lastPath, setLastPath] = useState(pathname);
+  if (lastPath !== pathname) { setLastPath(pathname); setOpen(false); }
   useEffect(() => {
     document.documentElement.style.overflow = open ? "hidden" : "";
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
@@ -38,9 +44,6 @@ export function Nav({ locale, t }: Props) {
     { href: "/contact", label: t.nav.contact },
   ];
   const isActive = (h: string) => (h === "" ? rest === "" : rest.startsWith(h));
-  const setLangCookie = (l: Locale) => {
-    document.cookie = `NEXT_LOCALE=${l};path=/;max-age=31536000;samesite=lax`;
-  };
 
   return (
     <>

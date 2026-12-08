@@ -4,15 +4,13 @@
  * uploaded a genuine 360° panorama (equirectangular photo) or a real 3D model
  * (.glb) — ordinary photos are never presented as 3D.
  */
-import { Canvas, useLoader } from "@react-three/fiber";
-import { Bounds, Center, Environment, Lightformer, OrbitControls, useGLTF } from "@react-three/drei";
+import { Canvas } from "@react-three/fiber";
+import { Bounds, Center, Environment, Lightformer, OrbitControls, useGLTF, useTexture } from "@react-three/drei";
 import { Suspense } from "react";
 import * as THREE from "three";
 
 function PanoramaSphere({ url }: { url: string }) {
-  const tex = useLoader(THREE.TextureLoader, url);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.mapping = THREE.EquirectangularReflectionMapping;
+  const tex = useTexture(url, (t) => { t.colorSpace = THREE.SRGBColorSpace; });
   return (
     <mesh scale={[-1, 1, 1]}>
       <sphereGeometry args={[50, 64, 40]} />

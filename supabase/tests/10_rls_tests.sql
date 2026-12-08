@@ -81,3 +81,12 @@ select pg_temp.expect_error(format($q$insert into public.booking_requests (refer
   'cannot book inactive room');
 reset role; reset request.jwt.claims;
 select 'ALL RLS TESTS PASSED' as result;
+
+-- team lookup
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000b"}';
+select pg_temp.expect(public.admin_find_user_id('random@test.local') is null, 'staff cannot look up users');
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000a"}';
+select pg_temp.expect(public.admin_find_user_id('RANDOM@test.local') = '00000000-0000-0000-0000-00000000000c', 'admin looks up user by email');
+reset role; reset request.jwt.claims;
+select 'TEAM TESTS PASSED' as result;
