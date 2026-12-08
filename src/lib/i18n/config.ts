@@ -27,6 +27,7 @@ export function formatPrice(amount: number, locale: Locale, currency = "DZD"): s
 }
 
 export function formatDate(d: string | Date, locale: Locale, opts: Intl.DateTimeFormatOptions = { dateStyle: "medium" }) {
-  const date = typeof d === "string" ? new Date(d.length === 10 ? `${d}T12:00:00` : d) : d;
-  return new Intl.DateTimeFormat(intlLocale[locale], opts).format(date);
+  // Date-only values are anchored at noon UTC; times are always shown in the hotel's time zone.
+  const date = typeof d === "string" ? new Date(d.length === 10 ? `${d}T12:00:00Z` : d) : d;
+  return new Intl.DateTimeFormat(intlLocale[locale], { timeZone: "Africa/Algiers", ...opts }).format(date);
 }

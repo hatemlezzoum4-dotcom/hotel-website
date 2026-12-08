@@ -38,7 +38,6 @@ function mergeSettings(rows: { key: string; value: unknown }[]): SiteSettings {
 }
 
 async function loadContent(): Promise<SiteContent> {
-  if (!isSupabaseConfigured()) return fallback;
   const db = createSupabaseAnon();
   const [settings, rooms, cats, items, gcats, gimgs] = await Promise.all([
     db.from("hotel_settings").select("key,value"),
@@ -49,10 +48,8 @@ async function loadContent(): Promise<SiteContent> {
     db.from("gallery_images").select("*").eq("is_published", true).order("sort_order").order("created_at"),
   ]);
   const err = settings.error || rooms.error || cats.error || items.error || gcats.error || gimgs.error;
-  if (err) {
-    console.error("[data] Supabase read failed, using fallback content:", err.message);
-    return fallback;
-  }
+  // Throw instead of returning the fallback so a transient failure is never cached.
+  if (err) throw new Error(err.message);
   return {
     settings: mergeSettings(settings.data ?? []),
     rooms: ((rooms.data ?? []) as Room[]).map((r) => ({
@@ -68,8 +65,21 @@ async function loadContent(): Promise<SiteContent> {
   };
 }
 
-/** Public website content, cached and invalidated by dashboard edits (tag CONTENT_TAG). */
-export const getSiteContent = unstable_cache(loadContent, ["site-content-v1"], {
+const cachedContent = unstable_cache(loadContent, ["site-content-v2", process.env.NEXT_PUBLIC_SUPABASE_URL ?? ""], {
   tags: [CONTENT_TAG],
   revalidate: 300,
 });
+
+/**
+ * Public website content, cached and invalidated by dashboard edits (tag CONTENT_TAG).
+ * The seed fallback (Supabase not configured or unreachable) is never cached.
+ */
+export async function getSiteContent(): Promise<SiteContent> {
+  if (!isSupabaseConfigured()) return fallback;
+  try {
+    return await cachedContent();
+  } catch (e) {
+    console.error("[data] Supabase read failed, using fallback content:", (e as Error).message);
+    return fallback;
+  }
+}

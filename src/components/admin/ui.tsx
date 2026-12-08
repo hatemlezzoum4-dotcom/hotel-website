@@ -80,7 +80,8 @@ export function LTextField({ name, label, value, multiline, rows = 3, required }
       <legend className="admin-label">{label}</legend>
       <div className={clsx("grid gap-2", multiline ? "lg:grid-cols-3" : "md:grid-cols-3")}>
         {LANGS.map(([l, tag]) => (
-          <label key={l} className="relative block">
+          // dir on the wrapper keeps the language badge on the side where the text ends (left for Arabic).
+          <label key={l} className="relative block" dir={l === "ar" ? "rtl" : "ltr"}>
             <span className="absolute top-2 end-2 rounded bg-slate-100 px-1.5 text-[10px] font-bold text-slate-500">{tag}</span>
             {multiline ? (
               <textarea name={`${name}.${l}`} defaultValue={value?.[l] ?? ""} rows={rows} dir={l === "ar" ? "rtl" : "ltr"} lang={l} className="admin-input pe-9" required={required && l === "fr"} />

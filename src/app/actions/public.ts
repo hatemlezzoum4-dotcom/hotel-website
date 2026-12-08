@@ -28,8 +28,10 @@ export async function submitBooking(_prev: BookingState, form: FormData): Promis
   const localeRaw = String(form.get("locale") || "fr");
   const locale: Locale = isLocale(localeRaw) ? localeRaw : "fr";
 
-  const { settings, rooms } = await getSiteContent();
+  const { settings, rooms, source } = await getSiteContent();
   if (!settings.booking.enabled) return { ok: false, formError: "disabled" };
+  // Database configured but unreachable: never try to store a request against fallback rooms.
+  if (isSupabaseConfigured() && source !== "database") return { ok: false, formError: "server" };
 
   const raw = Object.fromEntries(["checkIn", "checkOut", "roomId", "guests", "roomsCount", "fullName", "phone", "email", "special"].map((k) => [k, String(form.get(k) ?? "")]));
   const parsed = bookingSchema({ maxGuests: settings.booking.max_guests, maxRooms: settings.booking.max_rooms, maxNights: settings.booking.max_nights }).safeParse(raw);

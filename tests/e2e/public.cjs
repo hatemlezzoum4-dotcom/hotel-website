@@ -67,7 +67,7 @@ await test("booking: capacity check (3 guests in 1 single room)", async () => {
   await page.getByText(/Trop de personnes/).waitFor();
 });
 
-await test("booking: valid request reaches the server and reports missing configuration gracefully", async () => {
+await test("booking: valid request is stored (reference shown) or reports missing configuration", async () => {
   await page.fill("#b-checkIn", inDays(10));
   await page.fill("#b-checkOut", inDays(13));
   await page.fill("#b-guests", "1");
@@ -77,7 +77,8 @@ await test("booking: valid request reaches the server and reports missing config
   await page.getByText("3 nuit(s)").waitFor();
   await page.getByText("13 500 DA").waitFor(); // indicative estimate 3 × 4 500
   await page.getByRole("button", { name: "Envoyer la demande" }).click();
-  await page.getByText("Le service en ligne n’est pas encore configuré", { exact: false }).waitFor({ timeout: 10000 });
+  // Without Supabase the form explains it is not configured; with Supabase a reference is returned.
+  await page.getByText(/Le service en ligne n’est pas encore configuré|ES-\d{6}-[A-Z0-9]{5}/).first().waitFor({ timeout: 10000 });
 });
 
 await test("booking: ?chambre= preselects the room", async () => {
