@@ -1,0 +1,718 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How Was Pizza Invented? Explained with Toy Bricks!</title>
+<meta name="claude:search" content="A 60-second vertical explainer animation for kids about how pizza was invented, drawn in a toy-brick style with minifigure-style characters. It travels from ancient flatbreads to tomatoes arriving by ship, street pizza in Naples, the Margherita legend and pizza going worldwide. Plays smoothly with a live spoken narration, captions and a seek bar.">
+<style>
+<title>Why Is the Sky Blue? Explained with Toy Bricks!</title>
+<meta name="claude:search" content="A 60-second vertical explainer animation for kids about why the sky is blue, drawn in a stop-motion toy-brick style. A minifigure-style kid, a brick sun, rainbow bricks and bouncing blue bricks act out how light scatters. Play it with spoken narration, captions and a seek bar.">
+<style>
+  html,body{margin:0;height:100%;background:#15171c;color:#fff;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  .wrap{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:10px;box-sizing:border-box}
+  .stage{position:relative;height:min(calc(100vh - 80px),calc((100vw - 20px) * 16 / 9));aspect-ratio:9/16;border-radius:14px;overflow:hidden;box-shadow:0 10px 40px #0008}
+  canvas{width:100%;height:100%;display:block}
+  .overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#0009;text-align:center;padding:20px}
+  .overlay h1{font-size:clamp(20px,4.5vh,34px);margin:0;line-height:1.15}
+  .btn{font:inherit;font-weight:700;border:0;border-radius:10px;padding:10px 16px;cursor:pointer;background:#ffd400;color:#222;box-shadow:0 4px 0 #b89900}
+  .btn:active{transform:translateY(2px);box-shadow:0 2px 0 #b89900}
+  .btn.alt{background:#e8ebf0;box-shadow:0 4px 0 #9aa1ad}
+  .bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center}
+  .bar label{font-size:14px;display:flex;gap:6px;align-items:center}
+  input[type=range]{width:min(60vw,320px)}
+  .vname{font-size:12px;opacity:.7;min-height:1em}
+  .time{font-variant-numeric:tabular-nums;font-size:14px;min-width:84px;text-align:center}
+</style>
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="stage">
+    <canvas id="c" width="1080" height="1920"></canvas>
+    <div class="overlay" id="start">
+      <h1>How Was Pizza Invented?<br>🍕 Explained with Toy Bricks!</h1>
+      <button class="btn" id="go">▶ Play with voice (60 s)</button>
+      <label style="font-size:14px"><input type="checkbox" id="voice" checked> Read the narration aloud</label>
+    </div>
+  </div>
+  <div class="bar">
+    <button class="btn alt" id="pp">⏸</button>
+    <input type="range" id="seek" min="0" max="60" step="0.1" value="0">
+    <span class="time" id="tm">0.0 / 60 s</span>
+    <button class="btn alt" id="rec" title="Plays the whole video and downloads it (pictures only, no voice)">⏺ Save video</button>
+  </div>
+  <div class="vname" id="vname"></div>
+</div>
+<script>
+// ===== Setup ===============================================================
+const cv = document.getElementById('c'), mainCtx = cv.getContext('2d');
+let ctx = mainCtx;  // helpers draw on whatever ctx points to
+const W = 540, H = 960;            // drawing units (canvas is 2x for crisp 1080x1920)
+ctx.scale(2, 2);
+const DUR = 60;
+const $ = id => document.getElementById(id);
+const SCENES = [
+  {t:0,  end:10, cap:"Who invented PIZZA? 🍕",             say:"Pizza is everywhere… but who made the very first one? Let's travel back in time!"},
+  {t:10, end:20, cap:"Long ago: flatbread!",                 say:"Thousands of years ago, people in Greece, Egypt and Persia baked flat breads and put oil, herbs and cheese on top."},
+  {t:20, end:30, cap:"Tomatoes join the party! 🍅",          say:"Then explorers brought tomatoes to Europe from the Americas. At first, people were scared to eat them!"},
+  {t:30, end:40, cap:"Naples, Italy: pizza is born!",        say:"In Naples, Italy, cooks put tomato on flatbread. It was cheap, fast and yummy, perfect for busy workers. Pizza was born!"},
+  {t:40, end:50, cap:"Red, white & green = Margherita!",     say:"The story goes that in 1889, a chef made a pizza for Queen Margherita, with red tomato, white cheese and green basil, the colours of Italy!"},
+  {t:50, end:60, cap:"Pizza goes worldwide! 🌍",             say:"Italian families brought pizza to America, and now the whole world loves it! Follow for more food stories!"},
+];
+// Seeded random so every play looks the same (and seeking works)
+function rng(seed){ return () => (seed = (seed * 16807) % 2147483647) / 2147483647; }
+
+// ===== Colour helpers =======================================================
+function shade(hex, amt){
+  const n = parseInt(hex.slice(1), 16);
+  let r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  const f = v => Math.max(0, Math.min(255, Math.round(amt > 0 ? v + (255 - v) * amt : v * (1 + amt))));
+  return `rgb(${f(r)},${f(g)},${f(b)})`;
+}
+const ease = x => x < 0 ? 0 : x > 1 ? 1 : x * x * (3 - 2 * x);
+const clamp01 = x => Math.max(0, Math.min(1, x));
+const lerp = (a, b, k) => a + (b - a) * k;
+function mixHex(a, b, k){
+  const pa = parseInt(a.slice(1),16), pb = parseInt(b.slice(1),16);
+  const c = s => [(s>>16)&255,(s>>8)&255,s&255];
+  const A = c(pa), B = c(pb);
+  return '#' + A.map((v,i)=>Math.round(lerp(v,B[i],k)).toString(16).padStart(2,'0')).join('');
+}
+
+// ===== Brick primitives =====================================================
+function rr(x, y, w, h, r){ ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
+
+// Side-view brick with studs on top
+function brick(x, y, w, h, col, studs = true, alpha = 1){
+  ctx.save(); ctx.globalAlpha *= alpha;
+  const su = 12;                                   // stud spacing
+  if (studs){
+    const n = Math.max(1, Math.round(w / su));
+    const sw = Math.min(7, w / n * 0.6);
+    for (let i = 0; i < n; i++){
+      const sx = x + (i + 0.5) * w / n - sw / 2;
+      ctx.fillStyle = shade(col, -0.15); rr(sx, y - 3, sw, 4, 1.5); ctx.fill();
+      ctx.fillStyle = shade(col, 0.35); ctx.fillRect(sx + 1, y - 2.5, 1.5, 2.5);
+    }
+  }
+  const g = ctx.createLinearGradient(0, y, 0, y + h);
+  g.addColorStop(0, shade(col, 0.25)); g.addColorStop(0.5, col); g.addColorStop(1, shade(col, -0.25));
+  ctx.fillStyle = g; rr(x, y, w, h, 2); ctx.fill();
+  ctx.strokeStyle = shade(col, -0.4); ctx.lineWidth = 0.8; ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,.45)'; ctx.fillRect(x + 2, y + 1.5, w - 4, 1.2);   // shine
+  ctx.restore();
+}
+
+// Top-view square tile with a round stud
+function stud(x, y, s, col, alpha = 1){
+  ctx.save(); ctx.globalAlpha *= alpha;
+  ctx.fillStyle = col; ctx.fillRect(x, y, s, s);
+  ctx.strokeStyle = shade(col, -0.3); ctx.lineWidth = 0.6; ctx.strokeRect(x + .3, y + .3, s - .6, s - .6);
+  ctx.beginPath(); ctx.arc(x + s/2 + .8, y + s/2 + .8, s * 0.3, 0, 7); ctx.fillStyle = shade(col, -0.3); ctx.fill();
+  ctx.beginPath(); ctx.arc(x + s/2, y + s/2, s * 0.3, 0, 7); ctx.fillStyle = shade(col, 0.15); ctx.fill();
+  ctx.beginPath(); ctx.arc(x + s/2 - s*.1, y + s/2 - s*.1, s * 0.12, 0, 7); ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.fill();
+  ctx.restore();
+}
+
+// Transparent round "air" brick
+function airBrick(x, y, r){
+  ctx.save();
+  ctx.beginPath(); ctx.arc(x, y, r, 0, 7);
+  ctx.fillStyle = 'rgba(230,245,255,.28)'; ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 1.2; ctx.stroke();
+  ctx.beginPath(); ctx.arc(x, y, r * .5, 0, 7); ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.stroke();
+  ctx.beginPath(); ctx.arc(x - r*.35, y - r*.35, r * .18, 0, 7); ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.fill();
+  ctx.restore();
+}
+
+// Background brick wall (cached per colour)
+const wallCache = {};
+function wall(col){
+  if (!wallCache[col]){
+    const oc = document.createElement('canvas'); oc.width = W * 2; oc.height = H * 2;
+    const c2 = oc.getContext('2d'); c2.scale(2, 2);
+    const bw = 36, bh = 20;
+    for (let r = 0; r * bh < H + bh; r++){
+      for (let x = -(r % 2) * bw / 2; x < W; x += bw){
+        drawOn(c2, () => brick(x + 0.5, r * bh + 0.5, bw - 1, bh - 1, col, false));
+      }
+    }
+    wallCache[col] = oc;
+  }
+  ctx.drawImage(wallCache[col], 0, 0, W, H);
+}
+function drawOn(c2, fn){ const old = ctx; ctx = c2; fn(); ctx = old; }
+
+// ===== Brick text (text sampled into a stud grid) ===========================
+const textCache = {};
+function brickText(txt, cx, cy, cell, colors, progress = 1, font = '900 120px system-ui, sans-serif'){
+  const key = txt + cell + font;
+  if (!textCache[key]){
+    const oc = document.createElement('canvas'), c2 = oc.getContext('2d');
+    c2.font = font; const tw = Math.ceil(c2.measureText(txt).width) + 20;
+    oc.width = tw; oc.height = 150; c2.font = font; c2.textBaseline = 'middle';
+    c2.fillStyle = '#000'; c2.fillText(txt, 10, 75);
+    const step = 10, pts = [], d = c2.getImageData(0, 0, oc.width, oc.height).data;
+    for (let y = 0; y < oc.height; y += step) for (let x = 0; x < oc.width; x += step)
+      if (d[(y * oc.width + x) * 4 + 3] > 128) pts.push([x / step, y / step]);
+    textCache[key] = { pts, cols: oc.width / step, rows: oc.height / step };
+  }
+  const { pts, cols, rows } = textCache[key];
+  const ox = cx - cols * cell / 2, oy = cy - rows * cell / 2;
+  pts.forEach(([gx, gy], i) => {
+    const k = clamp01(progress * 1.6 - gx / cols * 0.6);
+    if (k <= 0) return;
+    const drop = (1 - ease(k)) * -60;
+    stud(ox + gx * cell, oy + gy * cell + drop, cell, colors[gx % colors.length], ease(k));
+  });
+}
+
+
+const QMARK = ['.###.','#...#','....#','...#.','..#..','.....','..#..'];
+function questionMark(cx, cy, cell, k){
+  QMARK.forEach((row, r) => [...row].forEach((ch, c) => {
+    if (ch !== '#') return;
+    const kk = clamp01(k * 2.2 - (r * 5 + c) / 35);
+    if (kk <= 0) return;
+    const pop = 1 + Math.sin(kk * Math.PI) * 0.25;
+    const s = cell * pop;
+    stud(cx + (c - 2.5) * cell + (cell - s) / 2, cy + (r - 3.5) * cell + (cell - s) / 2, s, '#ffd400');
+  }));
+}
+
+function sun(x, y, r, t, face = true){
+  ctx.save(); ctx.translate(x, y);
+  // brick rays
+  for (let i = 0; i < 12; i++){
+    ctx.save(); ctx.rotate(i * Math.PI / 6 + t * 0.4);
+    brick(r + 6 + Math.sin(t * 4 + i) * 3, -6, 26, 12, i % 2 ? '#ffb000' : '#ffd400', true);
+    ctx.restore();
+  }
+  // tiled disc
+  ctx.save(); ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.clip();
+  const c = 14;
+  for (let gy = -r; gy < r; gy += c) for (let gx = -r; gx < r; gx += c)
+    stud(gx, gy, c, (gx / c + gy / c) & 1 ? '#ffd400' : '#ffc400');
+  ctx.restore();
+  ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.strokeStyle = '#c98f00'; ctx.lineWidth = 2; ctx.stroke();
+  if (face){
+    ctx.fillStyle = '#5a3200';
+    ctx.beginPath(); ctx.ellipse(-r*.32, -r*.15, r*.08, r*.12, 0, 0, 7); ctx.ellipse(r*.32, -r*.15, r*.08, r*.12, 0, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#5a3200'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.arc(0, r*.05, r*.42, 0.25, Math.PI - 0.25); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,120,80,.5)'; ctx.beginPath(); ctx.arc(-r*.55, r*.18, r*.12, 0, 7); ctx.arc(r*.55, r*.18, r*.12, 0, 7); ctx.fill();
+  }
+  ctx.restore();
+}
+
+function ground(y, col = '#00a13a'){
+  for (let r = 0; y + r * 18 < H; r++)
+    for (let x = -(r % 2) * 18; x < W; x += 36) brick(x, y + r * 18, 35, 17, r ? shade(col, -0.15) : col, r === 0);
+}
+
+// Earth made of studs
+const earthMap = (() => {
+  const R = rng(7), m = []; const n = 22;
+  const blobs = Array.from({length: 6}, () => [R() * n, R() * n, 2 + R() * 4]);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++){
+    const land = blobs.some(([bx, by, br]) => (x - bx) ** 2 + (y - by) ** 2 < br * br);
+    m.push(land ? (R() < .2 ? '#7ac142' : '#00a13a') : (R() < .15 ? '#3a8dff' : '#0a6cff'));
+  }
+  return { m, n };
+})();
+function earth(cx, cy, R, rot){
+  const { m, n } = earthMap, c = (2 * R) / n;
+  ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.clip();
+  const shift = Math.floor(rot) % n;
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++)
+    stud(cx - R + x * c, cy - R + y * c, c, m[y * n + ((x + shift) % n)]);
+  const g = ctx.createRadialGradient(cx - R*.4, cy - R*.4, R*.1, cx, cy, R);
+  g.addColorStop(0, 'rgba(255,255,255,.15)'); g.addColorStop(1, 'rgba(0,0,40,.45)');
+  ctx.fillStyle = g; ctx.fillRect(cx - R, cy - R, 2 * R, 2 * R);
+  ctx.restore();
+}
+
+function stars(t){
+  const R = rng(3);
+  for (let i = 0; i < 70; i++){
+    const x = R() * W, y = R() * H, tw = .5 + .5 * Math.sin(t * 3 + i);
+    ctx.fillStyle = `rgba(255,255,255,${.3 + .6 * tw})`; ctx.fillRect(x, y, 2, 2);
+  }
+}
+
+
+// ===== Minifigure-style characters ==========================================
+// o: {shirt, pants, hair, hat:'chef'|'crown'|null, moustache, apron, dress, face, left, right, lookUp, hold, jump}
+function figure(x, y, s, t, o = {}){
+  ctx.save(); ctx.translate(x, y - (o.jump || 0)); ctx.scale(s, s);
+  const yel = '#ffd400', shirt = o.shirt || '#e3000b', pants = o.pants || '#0a6cff';
+  if (o.dress){
+    ctx.fillStyle = pants; ctx.beginPath(); ctx.moveTo(-24, 32); ctx.lineTo(24, 32); ctx.lineTo(30, 86); ctx.lineTo(-30, 86); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = shade(pants, -0.4); ctx.lineWidth = 1; ctx.stroke();
+  } else {
+    brick(-22, 40, 21, 46, pants, false); brick(1, 40, 21, 46, pants, false);
+    brick(-24, 34, 48, 10, shade(pants, -0.1), false);
+  }
+  const g = ctx.createLinearGradient(-30, 0, 30, 0);
+  g.addColorStop(0, shade(shirt, -0.15)); g.addColorStop(.5, shirt); g.addColorStop(1, shade(shirt, -0.25));
+  ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(-18, -12); ctx.lineTo(18, -12); ctx.lineTo(25, 35); ctx.lineTo(-25, 35); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = shade(shirt, -0.45); ctx.lineWidth = 1; ctx.stroke();
+  if (o.apron){ ctx.fillStyle = '#ffffff'; rr(-15, 4, 30, 34, 4); ctx.fill(); ctx.strokeStyle = '#ccd'; ctx.stroke(); }
+  if (o.scarf){ ctx.fillStyle = o.scarf; ctx.beginPath(); ctx.moveTo(-12, -12); ctx.lineTo(12, -12); ctx.lineTo(0, 2); ctx.closePath(); ctx.fill(); }
+  if (o.star){ ctx.fillStyle = yel; ctx.font = '900 16px system-ui'; ctx.textAlign = 'center'; ctx.fillText('★', 0, 18); }
+  const arm = (side, ang, hold) => {
+    ctx.save(); ctx.translate(side * 19, -8); ctx.rotate(ang);
+    ctx.fillStyle = shirt; rr(-6, 0, 12, 32, 6); ctx.fill(); ctx.strokeStyle = shade(shirt, -0.45); ctx.stroke();
+    ctx.fillStyle = yel; ctx.beginPath(); ctx.arc(0, 38, 7, 0, 7); ctx.fill();
+    if (hold){ ctx.save(); ctx.translate(0, 40); ctx.rotate(-ang); hold(); ctx.restore(); }
+    ctx.restore();
+  };
+  arm(-1, o.left ?? 0.25, o.holdL); arm(1, o.right ?? -0.25, o.hold);
+  ctx.fillStyle = shade(yel, -0.1); ctx.fillRect(-7, -18, 14, 8);
+  ctx.save(); ctx.translate(0, -36); ctx.rotate(o.lookUp ? -0.12 : (o.tilt || 0));
+  ctx.fillStyle = shade(yel, -0.1); rr(-8, -27, 16, 8, 2); ctx.fill();
+  const hg = ctx.createLinearGradient(-22, 0, 22, 0);
+  hg.addColorStop(0, shade(yel, -0.1)); hg.addColorStop(.4, shade(yel, .3)); hg.addColorStop(1, shade(yel, -0.2));
+  ctx.fillStyle = hg; rr(-22, -21, 44, 40, 12); ctx.fill(); ctx.strokeStyle = shade(yel, -0.45); ctx.lineWidth = 1; ctx.stroke();
+  if (o.hair){ ctx.fillStyle = o.hair; ctx.beginPath(); ctx.ellipse(0, -16, 24, 10, 0, Math.PI, 0); ctx.fill(); }
+  if (o.hat === 'chef'){
+    ctx.fillStyle = '#fff'; ctx.strokeStyle = '#c9cfd8'; ctx.lineWidth = 1;
+    rr(-20, -34, 40, 16, 3); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(-12, -42, 13, 0, 7); ctx.arc(0, -50, 15, 0, 7); ctx.arc(12, -42, 13, 0, 7); ctx.fill();
+  }
+  if (o.hat === 'crown'){
+    ctx.fillStyle = '#ffc400'; ctx.strokeStyle = '#a77b00'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(-20, -18); ctx.lineTo(-20, -40); ctx.lineTo(-10, -28); ctx.lineTo(0, -44); ctx.lineTo(10, -28); ctx.lineTo(20, -40); ctx.lineTo(20, -18); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#e3000b'; ctx.beginPath(); ctx.arc(0, -26, 3, 0, 7); ctx.fill();
+  }
+  if (o.hat === 'cap'){ ctx.fillStyle = o.capCol || '#1d3f8f'; ctx.beginPath(); ctx.ellipse(0, -18, 23, 9, 0, Math.PI, 0); ctx.fill(); ctx.fillRect(4, -20, 26, 4); }
+  const ey = o.lookUp ? -6 : -2, face = o.face || 'smile';
+  ctx.fillStyle = '#1b1b1b'; ctx.strokeStyle = '#1b1b1b'; ctx.lineWidth = 2.5;
+  const blink = (t * 1.3 + x) % 4 < .12;
+  if (face === 'happy'){
+    ctx.beginPath(); ctx.arc(-8, ey + 2, 4, Math.PI, 0); ctx.stroke();
+    ctx.beginPath(); ctx.arc(8, ey + 2, 4, Math.PI, 0); ctx.stroke();
+  } else if (face === 'wink'){
+    ctx.beginPath(); ctx.moveTo(-12, ey); ctx.lineTo(-4, ey); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(8, ey, 3, 4, 0, 0, 7); ctx.fill();
+  } else if (blink){
+    ctx.beginPath(); ctx.moveTo(-11, ey); ctx.lineTo(-5, ey); ctx.moveTo(5, ey); ctx.lineTo(11, ey); ctx.stroke();
+  } else {
+    const er = face === 'scared' ? 5 : 4;
+    ctx.beginPath(); ctx.ellipse(-8, ey, 3, er, 0, 0, 7); ctx.ellipse(8, ey, 3, er, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(-7, ey - 1.5, 1.1, 0, 7); ctx.arc(9, ey - 1.5, 1.1, 0, 7); ctx.fill();
+  }
+  ctx.lineWidth = 2;
+  if (face === 'happy' || o.chomp){
+    ctx.beginPath(); ctx.arc(0, 4, 10, 0.1, Math.PI - 0.1); ctx.fillStyle = '#7a1010'; ctx.fill();
+    ctx.fillStyle = '#ff8fa0'; ctx.beginPath(); ctx.arc(-14, 6, 3.5, 0, 7); ctx.arc(14, 6, 3.5, 0, 7); ctx.fill();
+  } else if (face === 'puzzled'){
+    ctx.beginPath(); ctx.moveTo(-6, 10); ctx.quadraticCurveTo(0, 7, 7, 11); ctx.stroke();
+  } else if (face === 'scared'){
+    ctx.beginPath(); ctx.ellipse(0, 10, 5, 6, 0, 0, 7); ctx.fillStyle = '#7a1010'; ctx.fill();
+  } else if (face === 'chew'){
+    ctx.beginPath(); ctx.ellipse(0, 8, 6, 2 + Math.abs(Math.sin(t * 12)) * 4, 0, 0, 7); ctx.fillStyle = '#7a1010'; ctx.fill();
+  } else { ctx.beginPath(); ctx.arc(0, 5, 7, 0.3, Math.PI - 0.3); ctx.stroke(); }
+  if (o.moustache){
+    ctx.fillStyle = '#1b1b1b';
+    ctx.beginPath(); ctx.ellipse(-6, 4, 7, 3.2, 0.25, 0, 7); ctx.ellipse(6, 4, 7, 3.2, -0.25, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc(-13, 2, 2.5, 0, 7); ctx.arc(13, 2, 2.5, 0, 7); ctx.fill();
+  }
+  ctx.restore();
+  ctx.restore();
+}
+const KID = { shirt: '#e3000b', pants: '#0a6cff', hair: '#6b3a1e', star: true };
+const CHEF = { shirt: '#ffffff', pants: '#2b2b33', hat: 'chef', moustache: true, apron: true, scarf: '#e3000b' };
+
+// ===== Food & props =========================================================
+// Pizza seen from above, squashed for perspective. top: {sauce, cheese, pep, mozz, basil, bite, slices} each 0..1
+function pizza(cx, cy, r, top = {}, squash = .5){
+  ctx.save(); ctx.translate(cx, cy);
+  ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(4, r * squash * .25 + 6, r, r * squash, 0, 0, 7); ctx.fill();
+  ctx.scale(1, squash);
+  ctx.beginPath(); ctx.arc(0, 0, r, 0, 7);
+  if (top.bite){ ctx.moveTo(0, 0); ctx.arc(0, 0, r * 1.2, -0.3 - top.bite * 1.6, -0.3, false); ctx.closePath(); }
+  ctx.save(); ctx.clip('evenodd');
+  const c = 12;
+  for (let gy = -r; gy < r; gy += c) for (let gx = -r; gx < r; gx += c){
+    const d = Math.hypot(gx + c/2, gy + c/2); if (d > r + 4) continue;
+    let col = d > r - 14 ? '#d9a35b' : '#f3d29a';
+    if (d <= r - 14){
+      const h = Math.abs(Math.sin(gx * 12.9 + gy * 78.2)) ;
+      if (top.sauce && h < top.sauce * 1.05) col = '#d7261e';
+      if (top.cheese && h > 1 - top.cheese * .8) col = h > .93 ? '#fff1a8' : '#ffd84d';
+    }
+    stud(gx, gy, c, col);
+  }
+  const R = rng(17);
+  const dots = (n, k, colA, colB, sz) => { for (let i = 0; i < n; i++){ const a = R() * 6.28, d = Math.sqrt(R()) * (r - 26); if (i / n >= k) continue; const x = Math.cos(a) * d, y = Math.sin(a) * d; ctx.beginPath(); ctx.arc(x, y, sz, 0, 7); ctx.fillStyle = colA; ctx.fill(); ctx.beginPath(); ctx.arc(x - sz*.25, y - sz*.25, sz * .55, 0, 7); ctx.fillStyle = colB; ctx.fill(); } };
+  if (top.pep) dots(9, top.pep, '#b3121b', '#e04a3c', r * .11);
+  if (top.mozz) dots(7, top.mozz, '#f4f4ee', '#ffffff', r * .13);
+  if (top.basil){ for (let i = 0; i < 7; i++){ if (i / 7 >= top.basil) continue; const a = i * .9 + 1, d = (r - 30) * (.3 + (i % 3) * .25);
+    ctx.save(); ctx.translate(Math.cos(a) * d, Math.sin(a) * d); ctx.rotate(a); ctx.fillStyle = '#1f8f3a'; ctx.beginPath(); ctx.ellipse(0, 0, r * .1, r * .05, 0, 0, 7); ctx.fill(); ctx.restore(); } }
+  if (top.slices){ ctx.strokeStyle = 'rgba(90,40,10,.6)'; ctx.lineWidth = 2; for (let i = 0; i < 4; i++){ if (i / 4 >= top.slices) break; const a = i * Math.PI / 4; ctx.beginPath(); ctx.moveTo(Math.cos(a) * -r, Math.sin(a) * -r); ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); ctx.stroke(); } }
+  ctx.restore(); // end of bite clip
+  ctx.restore();
+}
+function slice(s = 1, col = '#ffd84d'){        // a pizza slice held in a hand
+  ctx.save(); ctx.scale(s, s);
+  ctx.fillStyle = col; ctx.strokeStyle = '#a5651f'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(26, -12); ctx.lineTo(24, 10); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#d9a35b'; ctx.fillRect(22, -12, 5, 22);
+  ctx.fillStyle = '#b3121b'; ctx.beginPath(); ctx.arc(14, -2, 3, 0, 7); ctx.fill();
+  ctx.restore();
+}
+function tomato(x, y, r){
+  ctx.save(); ctx.translate(x, y);
+  const g = ctx.createRadialGradient(-r*.3, -r*.3, r*.1, 0, 0, r);
+  g.addColorStop(0, '#ff6b5a'); g.addColorStop(1, '#c4130f');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.fill();
+  ctx.fillStyle = '#1f8f3a'; rr(-r*.3, -r - 3, r*.6, 5, 2); ctx.fill(); ctx.fillRect(-1.5, -r - 7, 3, 5);
+  ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.beginPath(); ctx.arc(-r*.35, -r*.35, r*.18, 0, 7); ctx.fill();
+  ctx.restore();
+}
+function table(y, col = '#8a5a2b'){
+  brick(30, y, 480, 22, col); brick(50, y + 22, 26, 110, shade(col, -0.2), false); brick(464, y + 22, 26, 110, shade(col, -0.2), false);
+}
+// Dome oven built from bricks; glow = 0..1
+function oven(cx, baseY, r, t, glow = 1){
+  for (let row = 0; row < 7; row++){
+    const yy = baseY - (row + 1) * 18, half = Math.sqrt(Math.max(0, 1 - ((row + .5) / 7) ** 2)) * r;
+    for (let x = cx - half; x < cx + half - 6; x += 30) brick(x, yy, Math.min(29, cx + half - x), 17, row % 2 ? '#b5542f' : '#c96a3f', row === 6);
+  }
+  const fl = .75 + .25 * Math.sin(t * 13) * Math.sin(t * 7);
+  ctx.save(); ctx.beginPath(); ctx.ellipse(cx, baseY - 26, r * .42, 30, 0, Math.PI, 0); ctx.lineTo(cx + r * .42, baseY); ctx.lineTo(cx - r * .42, baseY); ctx.closePath();
+  ctx.fillStyle = '#2a120a'; ctx.fill(); ctx.clip();
+  const g = ctx.createRadialGradient(cx, baseY, 4, cx, baseY - 10, r * .5);
+  g.addColorStop(0, `rgba(255,230,120,${glow * fl})`); g.addColorStop(.5, `rgba(255,120,20,${glow * .8 * fl})`); g.addColorStop(1, 'rgba(255,60,0,0)');
+  ctx.fillStyle = g; ctx.fillRect(cx - r, baseY - 80, 2 * r, 80);
+  ctx.restore();
+}
+function steam(x, y, t, n = 3){
+  ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+  for (let i = 0; i < n; i++){
+    const ph = (t * .8 + i / n) % 1;
+    ctx.globalAlpha = Math.sin(ph * Math.PI) * .8;
+    ctx.beginPath(); const bx = x + (i - (n - 1) / 2) * 16;
+    for (let k = 0; k <= 10; k++){ const yy = y - ph * 50 - k * 3; ctx.lineTo(bx + Math.sin(k * .7 + t * 4 + i) * 4, yy); }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+function sky(top, bottom){ const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, top); g.addColorStop(1, bottom); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
+function cloud(x, y){ brick(x, y, 70, 22, '#ffffff'); brick(x + 20, y - 20, 50, 20, '#ffffff'); }
+function house(x, baseY, w, h, col, t, opts = {}){
+  for (let yy = baseY - 18, r = 0; yy > baseY - h; yy -= 18, r++)
+    for (let xx = x - (r % 2) * 10; xx < x + w; xx += 30){ const x0 = Math.max(x, xx), x1 = Math.min(x + w, xx + 29); if (x1 - x0 > 4) brick(x0, yy, x1 - x0, 17, col, yy - 18 <= baseY - h); }
+  const cols = Math.max(1, Math.floor(w / 46));
+  for (let r = 0; r < Math.floor((h - 50) / 70); r++) for (let c = 0; c < cols; c++){
+    const wx = x + (c + .5) * w / cols - 11, wy = baseY - h + 26 + r * 70;
+    ctx.fillStyle = opts.dark ? '#ffcf5c' : '#3a2a20'; rr(wx, wy, 22, 30, 3); ctx.fill();
+    if (opts.shutters){ ctx.fillStyle = '#2e7d4f'; ctx.fillRect(wx - 8, wy, 7, 30); ctx.fillRect(wx + 23, wy, 7, 30); }
+  }
+}
+function confetti(t, k, cols){
+  const R = rng(81);
+  for (let i = 0; i < 70; i++){
+    const x = R() * W, sp = 120 + R() * 120, ph = R() * 4;
+    const y = ((t - 0) * sp + ph * 200) % (H + 40) - 20;
+    if (R() > k) continue;
+    ctx.save(); ctx.translate(x + Math.sin(t * 3 + i) * 12, y); ctx.rotate(t * 4 + i);
+    brick(-7, -4, 14, 8, cols[i % cols.length], false); ctx.restore();
+  }
+}
+
+// ===== Scenes (lt = seconds into scene, t = always-running clock) ==========
+function scene1(lt, t){
+  wall('#ffb36b');
+  // kitchen shelf
+  brick(40, 230, 200, 16, '#8a5a2b'); [70, 120, 170, 210].forEach((x, i) => brick(x, 190, 24, 40, ['#0a6cff','#00a13a','#ffd400','#e3000b'][i]));
+  table(720);
+  pizza(330, 690, 110, { sauce: 1, cheese: 1, pep: 1 });
+  steam(330, 640, t);
+  const scratch = lt > 1.2 && lt < 6;
+  figure(140, 610, 1.6, t, { ...KID, face: lt < 6 ? 'puzzled' : 'happy', lookUp: lt < 6, tilt: -.1, right: scratch ? -2.7 + Math.sin(t * 18) * .18 : -.25 });
+  if (lt > 1.6 && lt < 6.2) questionMark(170, 330, 20, (lt - 1.6) / 1.3);
+  // chef pops up from behind the table and winks
+  if (lt > 4.5){
+    const k = Math.min(1, (lt - 4.5) / .6), pop = 1 - Math.pow(1 - k, 3) + Math.sin(k * Math.PI) * .08;
+    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, 720); ctx.clip();
+    figure(430, lerp(900, 600, pop), 1.6, t, { ...CHEF, face: lt > 5.6 && lt < 7.5 ? 'wink' : 'smile', right: lt > 6 ? -2.5 + Math.sin(t * 8) * .3 : -.25 });
+    ctx.restore();
+  }
+}
+
+function scene2(lt, t){
+  sky('#ffb547', '#ffe3a1');
+  sun(440, 200, 46, t, false);
+  // sandy houses
+  house(20, 700, 150, 180, '#e8c48a', t); house(330, 700, 190, 140, '#d9b070', t);
+  ground(700, '#d9b070');
+  oven(400, 700, 120, t, .9);
+  table(760, '#a0743f');
+  // villager in a tunic presses dough, sprinkles herbs
+  const press = lt < 3 ? Math.abs(Math.sin(lt * 5)) : 0;
+  figure(130, 640, 1.4, t, { shirt: '#f1e3c4', pants: '#8a6a3a', hair: '#2b1a10', dress: true, face: 'smile', left: 1.2 + press * .3, right: lt > 3 && lt < 5.5 ? -1.4 + Math.sin(t * 10) * .2 : -1 - press * .3 });
+  // the flatbread: pressed, herbed, slid into the oven and back out
+  let bx = 260, by = 748, bake = 0;
+  if (lt > 5.5 && lt < 7) { const k = ease((lt - 5.5) / 1.5); bx = lerp(260, 400, k); by = lerp(748, 690, k); }
+  if (lt >= 7 && lt < 8) { bx = 400; by = 690; bake = (lt - 7); }
+  if (lt >= 8) { const k = ease(Math.min(1, (lt - 8) / 1)); bx = lerp(400, 260, k); by = lerp(690, 748, k); bake = 1; }
+  if (!(lt >= 7 && lt < 8)){
+    const sq = lt < 3 ? lerp(.35, .5, ease(lt / 3)) : .5, rad = lt < 3 ? lerp(40, 70, ease(lt / 3)) : 70;
+    ctx.save(); ctx.translate(bx, by); ctx.scale(1, sq);
+    ctx.fillStyle = mixHex('#f3dcae', '#d9963f', bake); ctx.beginPath(); ctx.arc(0, 0, rad, 0, 7); ctx.fill();
+    ctx.strokeStyle = mixHex('#d9b070', '#a0601f', bake); ctx.lineWidth = 6; ctx.stroke();
+    if (lt > 3){ const R = rng(3); for (let i = 0; i < 26; i++){ if (i / 26 > (lt - 3) / 2) break; const a = R() * 6.28, d = Math.sqrt(R()) * 58; ctx.fillStyle = i % 4 ? '#2e8b3a' : '#e8b100'; ctx.fillRect(Math.cos(a) * d, Math.sin(a) * d, 6, 6); } }
+    ctx.restore();
+    if (bake > .5) steam(bx, by - 20, t);
+  }
+  // falling herbs
+  if (lt > 3 && lt < 5.5) for (let i = 0; i < 8; i++){ const ph = (t * 1.5 + i / 8) % 1; stud(220 + i * 9, 610 + ph * 130, 6, '#2e8b3a'); }
+}
+
+function scene3(lt, t){
+  sky('#58b4ff', '#bfe6ff');
+  sun(90, 170, 36, t, true);
+  cloud(300 + Math.sin(t * .3) * 20, 200); cloud(60, 300);
+  // harbour on the right
+  for (let yy = 620; yy < H; yy += 18) brick(400, yy, 140, 17, '#9a9a9a', yy === 620);
+  house(410, 620, 120, 170, '#ffb36b', t, { shutters: true });
+  // ship sails in
+  const k = ease(clamp01(lt / 4)), sx = lerp(-160, 250, k), bob = Math.sin(t * 2) * 4;
+  ctx.save(); ctx.translate(sx, 600 + bob); ctx.rotate(Math.sin(t * 2) * .02);
+  brick(-6, -170, 8, 170, '#6b3a1e', false);
+  ctx.fillStyle = '#fff'; ctx.strokeStyle = '#c9cfd8'; ctx.beginPath(); ctx.moveTo(4, -165); ctx.quadraticCurveTo(70 + Math.sin(t * 3) * 6, -100, 4, -40); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-8, -150); ctx.quadraticCurveTo(-60, -100, -8, -50); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#e3000b'; ctx.fillRect(2, -190, 26, 14);
+  for (let r = 0; r < 3; r++) brick(-110 + r * 14, -6 + r * 18, 220 - r * 28, 17, r ? '#6b3a1e' : '#8a5a2b', r === 0);
+  if (lt < 5.5) for (let i = 0; i < 3; i++){ brick(-90 + i * 40, -30, 34, 24, '#c9a36b'); tomato(-82 + i * 40, -36, 7); tomato(-66 + i * 40, -36, 7); }
+  ctx.restore();
+  // waves
+  for (let r = 0; r < 5; r++) for (let x = -40; x < 400; x += 36){
+    const off = (t * 20 * (r % 2 ? 1 : -1)) % 36;
+    brick(x + off, 640 + r * 18 + Math.sin(t * 2 + x * .05 + r) * 3, 35, 17, r % 2 ? '#0a6cff' : '#3a8dff', r === 0);
+  }
+  // crates on the dock and the brave taster
+  if (lt > 4.5){
+    for (let i = 0; i < 2; i++){ brick(420 + i * 50, 586, 40, 32, '#c9a36b'); for (let j = 0; j < 3; j++) tomato(428 + i * 50 + j * 12, 582, 7); }
+    const jump = lt > 6 && lt < 7.2 ? Math.sin((lt - 6) / 1.2 * Math.PI) * 50 : 0;
+    const happy = lt > 7.6;
+    figure(470, 525, 1.1, t, { shirt: '#2e7d4f', pants: '#6b4a2a', hat: 'cap', capCol: '#1d3f8f', face: lt < 6 ? 'smile' : happy ? 'happy' : 'scared', jump,
+      left: happy ? -2.8 : .25, right: lt < 6 ? -1.3 : happy ? -.25 : -2.6, hold: lt < 6 || happy ? () => tomato(0, 0, 9) : null });
+    if (happy){ ctx.save(); ctx.font = '40px system-ui'; ctx.textAlign = 'center'; ctx.fillText('👍', 420, 420 + Math.sin(t * 6) * 6); ctx.restore(); }
+    if (lt > 6 && lt < 7.4){ ctx.save(); ctx.font = '900 30px system-ui'; ctx.fillStyle = '#ffd400'; ctx.strokeStyle = '#000'; ctx.lineWidth = 6; ctx.textAlign = 'center'; ctx.strokeText('EEK!', 400, 400); ctx.fillText('EEK!', 400, 400); ctx.restore(); }
+    if (happy){ ctx.save(); ctx.font = '900 30px system-ui'; ctx.fillStyle = '#ffd400'; ctx.strokeStyle = '#000'; ctx.lineWidth = 6; ctx.textAlign = 'center'; ctx.strokeText('YUM!', 330, 380); ctx.fillText('YUM!', 330, 380); ctx.restore(); }
+  }
+}
+
+function scene4(lt, t){
+  sky('#7cc6ff', '#ffe0b0');
+  // the volcano with a lazy puff of smoke
+  ctx.fillStyle = '#7a7f8a';
+  for (let r = 0; r < 9; r++){ const half = 40 + r * 26; brick(270 - half, 240 + r * 18, half * 2, 17, r % 2 ? '#7a7f8a' : '#8b909b', r === 0); }
+  for (let i = 0; i < 4; i++){ const ph = (t * .25 + i / 4) % 1; ctx.fillStyle = `rgba(240,240,240,${(1 - ph) * .8})`; ctx.beginPath(); ctx.arc(270 + Math.sin(i + t) * 10 + ph * 40, 230 - ph * 120, 14 + ph * 22, 0, 7); ctx.fill(); }
+  // colourful buildings and a washing line
+  house(-10, 640, 140, 300, '#ffb36b', t, { shutters: true }); house(130, 640, 130, 250, '#ffd400', t, { shutters: true });
+  house(260, 640, 130, 290, '#ff7a9a', t, { shutters: true }); house(390, 640, 160, 240, '#7ac142', t, { shutters: true });
+  ctx.strokeStyle = '#444'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(130, 430); ctx.quadraticCurveTo(195, 450, 260, 430); ctx.stroke();
+  ['#e3000b', '#fff', '#0a6cff'].forEach((c, i) => { ctx.save(); ctx.translate(160 + i * 30, 440); ctx.rotate(Math.sin(t * 3 + i) * .12); ctx.fillStyle = c; ctx.fillRect(-9, 0, 18, 24); ctx.restore(); });
+  ground(640, '#a9a9a9');
+  // workers stroll by and grab a slice
+  for (let i = 0; i < 3; i++){
+    const st = 3.5 + i * 1.6; if (lt < st) continue;
+    const k = (lt - st) / 4, x = lerp(600, -80, k);
+    if (x < -80) continue;
+    const got = x < 360;
+    figure(x, 690 + i * 4, 1, t, { shirt: ['#1d3f8f', '#6b4a2a', '#2e7d4f'][i], pants: '#3a3a44', hat: 'cap', capCol: '#555', face: got ? 'chew' : 'smile', right: got ? -1.9 : -.25 + Math.sin(t * 8 + i) * .3, left: .25 - Math.sin(t * 8 + i) * .3, hold: got ? () => slice(1) : null });
+  }
+  // street stall
+  brick(150, 760, 300, 24, '#e3000b'); ctx.fillStyle = '#fff'; for (let x = 150; x < 450; x += 40) ctx.fillRect(x, 784, 20, 70);
+  ctx.fillStyle = '#e3000b'; for (let x = 170; x < 450; x += 40) ctx.fillRect(x, 784, 20, 70);
+  figure(240, 690, 1.25, t, { ...CHEF, face: 'happy', right: lt < 3 ? -1.2 + Math.sin(t * 10) * .4 : -1.6, left: .6 });
+  const sauce = ease(clamp01(lt / 2.5)), slices = clamp01((lt - 2.5) / 1);
+  const gone = Math.min(3, Math.floor(clamp01((lt - 3.8) / 5) * 3.99));
+  pizza(360, 746, 64, { sauce, cheese: sauce * .6, slices, bite: gone ? gone / 3 : 0 }, .45);
+}
+
+function scene5(lt, t){
+  wall('#7a3a1e');
+  const g = ctx.createRadialGradient(150, 640, 20, 150, 640, 360);
+  g.addColorStop(0, 'rgba(255,170,60,.45)'); g.addColorStop(1, 'rgba(255,120,0,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  oven(150, 700, 120, t, 1);
+  // a little Italian flag banner
+  ['#00a13a', '#ffffff', '#e3000b'].forEach((c, i) => brick(330 + i * 50, 200, 49, 30, c, true));
+  table(760, '#6b3a1e');
+  const tom = ease(clamp01(lt / 1.6)), mozz = clamp01((lt - 1.6) / 1.6), bas = clamp01((lt - 3.2) / 1.6);
+  const bite = lt > 6 ? .45 : 0;
+  pizza(270, 740, 92, { sauce: tom, mozz, basil: bas, bite }, .45);
+  figure(110, 660, 1.3, t, { ...CHEF, face: lt > 6 ? 'happy' : 'smile', right: lt < 5 ? -1.4 + Math.sin(t * 9) * .35 : -2.6, left: .25 });
+  // the queen walks in, takes a bite and lights up
+  const qk = ease(clamp01((lt - 3.5) / 1.6));
+  const qx = lerp(640, 430, qk);
+  const tasted = lt > 6;
+  figure(qx, 660, 1.3, t, { shirt: '#6c2bd9', pants: '#8a3ffc', dress: true, hat: 'crown', hair: '#e8b100', face: tasted ? (lt < 7 ? 'chew' : 'happy') : 'smile',
+    left: tasted ? -1.0 : .25, right: tasted && lt > 7 ? -2.8 + Math.sin(t * 8) * .2 : -.25, holdL: tasted ? () => slice(1.1) : null });
+  if (lt > 7){ ctx.save(); ctx.font = '900 30px system-ui'; ctx.fillStyle = '#ffd400'; ctx.strokeStyle = '#000'; ctx.lineWidth = 6; ctx.textAlign = 'center'; ctx.strokeText('DELIZIOSO!', 380, 420); ctx.fillText('DELIZIOSO!', 380, 420); ctx.restore(); }
+  if (lt > 6.5) confetti(t, clamp01((lt - 6.5) / 1), ['#00a13a', '#ffffff', '#e3000b']);
+}
+
+function scene6(lt, t){
+  if (lt < 4.5){
+    ctx.fillStyle = '#0b1030'; ctx.fillRect(0, 0, W, H); stars(t);
+    const R = 170, cx = W / 2, cy = 470;
+    const g = ctx.createRadialGradient(cx, cy, R * .9, cx, cy, R * 1.3);
+    g.addColorStop(0, 'rgba(120,190,255,.5)'); g.addColorStop(1, 'rgba(120,190,255,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, R * 1.3, 0, 7); ctx.fill();
+    earth(cx, cy, R, t * 6);
+    const spots = [[-60, -60], [40, -90], [90, 10], [-100, 40], [10, 60], [-20, -10], [70, 90], [-80, -110]];
+    spots.forEach(([dx, dy], i) => {
+      const k = clamp01((lt - .4 - i * .35) / .4); if (!k) return;
+      const s = (1 + Math.sin(k * Math.PI) * .4) * 16;
+      ctx.save(); ctx.translate(cx + dx, cy + dy); ctx.scale(s / 16, s / 16); pizza(0, 0, 16, { sauce: 1, cheese: 1, pep: 1 }, 1); ctx.restore();
+    });
+    // a tiny brick New York with a yellow taxi
+    const nk = ease(clamp01((lt - .5) / 1));
+    ctx.save(); ctx.translate(0, (1 - nk) * 200);
+    [[30, 120], [80, 190], [140, 150], [380, 170], [440, 230], [500, 140]].forEach(([x, h]) => house(x, 900, 46, h, '#9aa1ad', t, { dark: true }));
+    brick(0, 900, W, 60, '#3a3a44', false);
+    const tx = (t * 120) % (W + 100) - 60; brick(tx, 868, 50, 22, '#ffd400'); ctx.fillStyle = '#222'; ctx.beginPath(); ctx.arc(tx + 12, 892, 6, 0, 7); ctx.arc(tx + 38, 892, 6, 0, 7); ctx.fill();
+    ctx.restore();
+    return;
+  }
+  const lt2 = lt - 4.5;
+  wall('#ffb36b');
+  table(720);
+  pizza(300, 690, 100, { sauce: 1, cheese: 1, pep: 1, bite: lt2 > 1.2 ? .35 : 0 });
+  steam(300, 640, t);
+  const biting = lt2 > .6 && lt2 < 1.6;
+  figure(130, 610, 1.5, t, { ...KID, face: biting ? 'chew' : 'happy', right: biting ? -1.6 : -.25, left: .25, hold: biting || lt2 > 1.6 ? () => slice(1.2) : null, jump: lt2 > 1.6 ? Math.abs(Math.sin(t * 6)) * 8 : 0 });
+  figure(440, 610, 1.5, t, { ...CHEF, face: 'happy', right: -2.6 + Math.sin(t * 9) * .45 });
+  if (lt2 > 1.2){ ctx.save(); ctx.globalAlpha = clamp01((lt2 - 1.2) / .4) * .8; ctx.fillStyle = '#2a120a'; rr(30, 200, W - 60, 230, 20); ctx.fill(); ctx.restore(); }
+  if (lt2 > 1.4) brickText('Follow for', W / 2, 270, 7, ['#ffffff', '#ffd400'], (lt2 - 1.4) / 1.4);
+  if (lt2 > 2.1) brickText('more!', W / 2, 370, 10, ['#3ccf5a', '#ffffff', '#ff4b4b'], (lt2 - 2.1) / 1.3);
+}
+
+const RENDER = [scene1, scene2, scene3, scene4, scene5, scene6];
+
+// ===== Text layers ==========================================================
+function caption(txt, lt){
+  const pop = ease(clamp01(lt / .35)), sc = .6 + .4 * pop + Math.sin(clamp01(lt / .35) * Math.PI) * .08;
+  ctx.save(); ctx.translate(W/2, 92); ctx.scale(sc, sc); ctx.globalAlpha = pop;
+  ctx.font = '900 38px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  let size = 38; while (ctx.measureText(txt).width > W - 60) { size -= 2; ctx.font = `900 ${size}px system-ui, sans-serif`; }
+  const w = ctx.measureText(txt).width + 36;
+  brick(-w/2, -30, w, 60, '#ffd400');
+  ctx.fillStyle = '#1b1b1b'; ctx.fillText(txt, 0, 2);
+  ctx.restore();
+}
+function subtitle(txt, lt, len){
+  const words = txt.split(' '), shown = Math.ceil(words.length * clamp01(lt / len));
+  if (!shown) return;
+  ctx.save(); ctx.font = '700 21px system-ui, sans-serif'; ctx.textAlign = 'center';
+  const lines = []; let line = '';
+  words.slice(0, shown).forEach(w => { const test = line ? line + ' ' + w : w; if (ctx.measureText(test).width > W - 70) { lines.push(line); line = w; } else line = test; });
+  lines.push(line);
+  const lh = 28, top = H - 40 - lines.length * lh;
+  ctx.fillStyle = 'rgba(0,0,0,.55)'; rr(20, top - 8, W - 40, lines.length * lh + 18, 12); ctx.fill();
+  ctx.fillStyle = '#fff'; lines.forEach((l, i) => ctx.fillText(l, W/2, top + 18 + i * lh));
+  ctx.restore();
+}
+
+
+// ===== Main frame (smooth, with cross-fades between scenes) =================
+const buf = document.createElement('canvas'); buf.width = W * 2; buf.height = H * 2;
+const bctx = buf.getContext('2d'); bctx.scale(2, 2);
+const sceneAt = t => Math.min(SCENES.length - 1, Math.max(0, SCENES.findIndex(s => t < s.end)));
+const XF = .5;                                   // cross-fade length in seconds
+function frame(t, clock){
+  const i = sceneAt(t), sc = SCENES[i], lt = t - sc.t;
+  ctx.clearRect(0, 0, W, H);
+  RENDER[i](lt, clock);
+  // fade the next scene in over the last XF seconds
+  if (i < SCENES.length - 1 && sc.end - t < XF){
+    const k = ease(1 - (sc.end - t) / XF);
+    drawOn(bctx, () => { bctx.clearRect(0, 0, W, H); RENDER[i + 1](0, clock); });
+    ctx.save(); ctx.globalAlpha = k; ctx.drawImage(buf, 0, 0, W, H); ctx.restore();
+  }
+  const v = ctx.createRadialGradient(W/2, H/2, H * .3, W/2, H/2, H * .75);
+  v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.3)');
+  ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
+  caption(sc.cap, lt);
+  subtitle(sc.say, voiceProgress(i, lt), 1);
+  return i;
+}
+
+// ===== Live voice ===========================================================
+// The narration is spoken live by the browser. The picture waits for the voice
+// at the end of a scene (up to 3 s) so words and pictures stay in step.
+let voice = null, spoken = { i: -1, done: true, start: 0, chars: 0 };
+const voiceOn = () => $('voice').checked && 'speechSynthesis' in window;
+function pickVoice(){
+  if (!('speechSynthesis' in window)) return;
+  const vs = speechSynthesis.getVoices().filter(v => /^en/i.test(v.lang));
+  const rank = v => (/natural|neural|online/i.test(v.name) ? 0 : /google us english|samantha|aria|jenny|guy|daniel|karen|serena|google uk english/i.test(v.name) ? 1 : v.localService ? 3 : 2) + (/en[-_]US/i.test(v.lang) ? 0 : .5);
+  voice = vs.sort((a, b) => rank(a) - rank(b))[0] || null;
+  $('vname').textContent = voice ? 'Voice: ' + voice.name : '';
+}
+if ('speechSynthesis' in window){ pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+function speak(i){
+  spoken = { i, done: false, start: performance.now(), chars: 0 };
+  if (!voiceOn()){ spoken.done = true; return; }
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(SCENES[i].say);
+  if (voice) u.voice = voice;
+  u.lang = voice ? voice.lang : 'en-US'; u.rate = 1.02; u.pitch = 1.08;
+  u.onboundary = e => { if (spoken.i === i) spoken.chars = e.charIndex; };
+  u.onend = u.onerror = () => { if (spoken.i === i) spoken.done = true; };
+  speechSynthesis.speak(u);
+}
+// how far through the line the subtitle should be (follows the voice when it reports words)
+function voiceProgress(i, lt){
+  const sc = SCENES[i], timed = clamp01(lt / ((sc.end - sc.t) * .8));
+  if (spoken.i !== i || !voiceOn()) return timed;
+  if (spoken.done) return 1;
+  return spoken.chars ? clamp01((spoken.chars + 8) / sc.say.length) : timed;
+}
+
+// ===== Playback =============================================================
+let playing = false, tNow = 0, clock = 0, last = 0, held = 0, lastScene = -1, recorder = null;
+function loop(ts){
+  const dt = Math.min(.05, (ts - last) / 1000); last = ts;
+  clock += dt;
+  if (playing){
+    const i = sceneAt(tNow), sc = SCENES[i];
+    const waitForVoice = voiceOn() && spoken.i === i && !spoken.done && held < 3 && !recorder;
+    if (waitForVoice && tNow + dt >= sc.end - XF - .05) held += dt;   // hold just before the fade
+    else { tNow += dt; if (!waitForVoice) held = 0; }
+    if (tNow >= DUR){ tNow = DUR - .001; playing = false; $('pp').textContent = '↺'; if (recorder) recorder.stop(); }
+  }
+  const s = frame(tNow, clock);
+  if (playing && s !== lastScene){ lastScene = s; held = 0; speak(s); }
+  $('seek').value = tNow; $('tm').textContent = `${tNow.toFixed(1)} / 60 s`;
+  requestAnimationFrame(loop);
+}
+function play(){ if (tNow >= DUR - .01) tNow = 0; lastScene = -1; playing = true; $('pp').textContent = '⏸'; $('start').style.display = 'none'; }
+function pause(){ playing = false; $('pp').textContent = '▶'; if ('speechSynthesis' in window) speechSynthesis.cancel(); spoken.done = true; }
+$('go').onclick = () => { tNow = 0; play(); };
+$('pp').onclick = () => playing ? pause() : play();
+$('seek').oninput = e => { tNow = +e.target.value; lastScene = -1; if ('speechSynthesis' in window) speechSynthesis.cancel(); spoken = { i: -1, done: true }; };
+$('rec').onclick = () => {
+  if (!cv.captureStream || !window.MediaRecorder){ $('vname').textContent = 'This browser cannot record the page.'; return; }
+  const chunks = [];
+  const type = ['video/mp4;codecs=avc1', 'video/webm;codecs=vp9', 'video/webm'].find(m => MediaRecorder.isTypeSupported(m)) || '';
+  recorder = new MediaRecorder(cv.captureStream(60), { mimeType: type, videoBitsPerSecond: 12e6 });
+  recorder.ondataavailable = e => chunks.push(e.data);
+  recorder.onstop = () => {
+    const blob = new Blob(chunks, { type: recorder.mimeType });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+    a.download = 'how-pizza-was-invented.' + (recorder.mimeType.includes('mp4') ? 'mp4' : 'webm'); a.click();
+    recorder = null; $('rec').textContent = '⏺ Save video';
+  };
+  tNow = 0; recorder.start(); $('rec').textContent = '⏺ Recording…'; play();
+};
+if (window.top !== window.self) $('rec').style.display = 'none';
+requestAnimationFrame(ts => { last = ts; loop(ts); });
+</script>
+</body>
+</html>
