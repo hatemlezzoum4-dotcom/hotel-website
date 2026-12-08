@@ -1,0 +1,133 @@
+@import "tailwindcss";
+
+/* ------------------------------------------------------------------
+   Hôtel El Sahel — design tokens
+   ------------------------------------------------------------------ */
+@theme {
+  --color-forest: #123d32;
+  --color-forest-900: #0b2923;
+  --color-forest-950: #071a16;
+  --color-forest-700: #1b5444;
+  --color-gold: #c5a46d;
+  --color-gold-light: #e2cc9f;
+  --color-gold-dark: #9c7c45;
+  --color-ivory: #f7f5ef;
+  --color-ivory-200: #ece7da;
+  --color-charcoal: #242824;
+  --color-mist: #6b736c;
+
+  --font-serif: "Cormorant Garamond", "Amiri", Georgia, serif;
+  --font-sans: "Manrope Variable", "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --font-arabic-serif: "Amiri", "Cormorant Garamond", serif;
+  --font-arabic-sans: "IBM Plex Sans Arabic", "Manrope Variable", sans-serif;
+
+  --ease-luxe: cubic-bezier(0.22, 1, 0.36, 1);
+  --tracking-luxe: 0.32em;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-padding-top: 6rem;
+  }
+  body {
+    @apply bg-ivory text-charcoal font-sans antialiased;
+    font-size: 1.0625rem;
+    line-height: 1.7;
+    overflow-x: clip;
+  }
+  :lang(ar) body,
+  body:lang(ar) {
+    font-family: var(--font-arabic-sans);
+    line-height: 1.9;
+  }
+  h1, h2, h3, h4 {
+    font-family: var(--font-serif);
+    font-weight: 500;
+    line-height: 1.08;
+    letter-spacing: -0.01em;
+  }
+  :lang(ar) h1, :lang(ar) h2, :lang(ar) h3, :lang(ar) h4 {
+    font-family: var(--font-arabic-serif);
+    font-weight: 700;
+    line-height: 1.35;
+    letter-spacing: 0;
+  }
+  ::selection { background: var(--color-gold); color: var(--color-forest-900); }
+  :focus-visible { outline: 2px solid var(--color-gold); outline-offset: 3px; }
+  img { max-width: 100%; }
+}
+
+@layer components {
+  .container-lux { @apply mx-auto w-full max-w-[1320px] px-5 sm:px-8 lg:px-12; }
+  .eyebrow {
+    @apply inline-flex items-center gap-3 text-[0.72rem] font-semibold uppercase text-gold-dark;
+    letter-spacing: var(--tracking-luxe);
+  }
+  .eyebrow::before { content: ""; @apply h-px w-8 bg-current; }
+  :lang(ar) .eyebrow { letter-spacing: 0; font-size: 0.9rem; text-transform: none; }
+  .on-dark .eyebrow { @apply text-gold; }
+
+  .btn {
+    @apply relative inline-flex min-h-12 items-center justify-center gap-3 overflow-hidden px-7 text-[0.78rem] font-semibold uppercase transition-[color,background-color,border-color,transform] duration-500 select-none;
+    letter-spacing: 0.2em;
+    transition-timing-function: var(--ease-luxe);
+  }
+  :lang(ar) .btn { letter-spacing: 0; font-size: 0.95rem; text-transform: none; }
+  .btn:disabled { @apply cursor-not-allowed opacity-60; }
+  .btn-gold { @apply bg-gold text-forest-900 hover:bg-gold-light; }
+  .btn-forest { @apply bg-forest text-ivory hover:bg-forest-900; }
+  .btn-outline-light { @apply border border-ivory/40 text-ivory hover:border-gold hover:text-gold; }
+  .btn-outline { @apply border border-forest/30 text-forest hover:border-gold-dark hover:text-gold-dark; }
+
+  .link-lux {
+    @apply relative inline-flex items-center gap-2 text-sm font-semibold uppercase text-forest;
+    letter-spacing: 0.18em;
+  }
+  :lang(ar) .link-lux { letter-spacing: 0; text-transform: none; font-size: 1rem; }
+  .link-lux::after {
+    content: ""; @apply absolute -bottom-1 h-px w-full bg-gold origin-left scale-x-50 transition-transform duration-500;
+    inset-inline-start: 0;
+  }
+  .link-lux:hover::after { @apply scale-x-100; }
+
+  .field-label { @apply mb-2 block text-[0.72rem] font-semibold uppercase text-forest/80; letter-spacing: 0.16em; }
+  :lang(ar) .field-label { letter-spacing: 0; font-size: 0.9rem; text-transform: none; }
+  .field {
+    @apply block w-full border-0 border-b border-forest/25 bg-transparent px-0 py-3 text-base text-charcoal transition-colors placeholder:text-mist/70 focus:border-gold-dark focus:outline-none focus:ring-0;
+  }
+  .field[aria-invalid="true"] { @apply border-red-700; }
+  .field-error { @apply mt-1.5 text-sm text-red-800; }
+  select.field { @apply cursor-pointer appearance-none bg-no-repeat; background-image: linear-gradient(45deg, transparent 50%, #9c7c45 50%), linear-gradient(135deg, #9c7c45 50%, transparent 50%); background-position: calc(100% - 12px) 55%, calc(100% - 7px) 55%; background-size: 5px 5px; }
+  [dir="rtl"] select.field { background-position: 12px 55%, 7px 55%; }
+
+  .gold-rule { @apply h-px w-full; background: linear-gradient(90deg, transparent, var(--color-gold), transparent); }
+  .grain::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0.07; mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+}
+
+/* Reveal helpers (GSAP sets the final state; without JS, content stays visible) */
+.js [data-reveal] { opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .js [data-reveal] { opacity: 1 !important; transform: none !important; }
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+
+/* Lenis smooth scroll */
+html.lenis, html.lenis body { height: auto; }
+.lenis.lenis-smooth { scroll-behavior: auto !important; }
+.lenis.lenis-stopped { overflow: hidden; }
+
+/* Admin uses a calmer, denser type scale */
+.admin-shell { font-size: 0.9375rem; line-height: 1.55; }
+.admin-shell h1, .admin-shell h2, .admin-shell h3 { font-family: var(--font-sans); font-weight: 650; letter-spacing: -0.01em; line-height: 1.25; }
+:lang(ar) .admin-shell h1, :lang(ar) .admin-shell h2, :lang(ar) .admin-shell h3 { font-family: var(--font-arabic-sans); }
+.admin-input { @apply block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-xs focus:border-forest focus:outline-none focus:ring-2 focus:ring-forest/20; }
+.admin-label { @apply mb-1 block text-xs font-semibold text-slate-600; }
+.admin-btn { @apply inline-flex items-center justify-center gap-2 rounded-md px-3.5 py-2 text-sm font-semibold transition-colors disabled:opacity-50; }
+.admin-btn-primary { @apply bg-forest text-white hover:bg-forest-900; }
+.admin-btn-ghost { @apply border border-slate-300 bg-white text-slate-700 hover:bg-slate-50; }
+.admin-btn-danger { @apply border border-red-200 bg-white text-red-700 hover:bg-red-50; }
+.admin-card { @apply rounded-xl border border-slate-200 bg-white shadow-xs; }
